@@ -5,10 +5,11 @@ Rules come ONLY from shared/thresholds.default.json. No LLM is ever involved her
 from __future__ import annotations
 
 import json
+import os
 from functools import lru_cache
 from pathlib import Path
 
-SHARED = Path(__file__).resolve().parents[2] / "shared"
+SHARED = Path(os.getenv("CBM_SHARED_DIR") or Path(__file__).resolve().parents[2] / "shared")
 
 
 @lru_cache(maxsize=1)

@@ -1,0 +1,38 @@
+# Free deployment guide (no money, no app stores)
+
+> Steps marked `TODO(verify)` depend on third-party free tiers/docs that change. Check the current official docs before relying on them.
+
+## 1. Frontend (free): GitHub Pages
+1. Repo → Settings → Pages → Source: **GitHub Actions**.
+2. Push to `main`; `.github/workflows/pages.yml` runs web tests, generates icons, deploys.
+3. URL will be `https://basantawad.github.io/carebridge-mom/`.
+The site contains **code only**. No patient data ever lives on GitHub.
+
+## 2. Backend (free): your own PC/laptop
+```bash
+cp .env.example .env        # fill tokens with: python3 -c "import secrets;print(secrets.token_urlsafe(32))"
+docker compose up -d --build   # UNTESTED in scaffold — report problems in OPEN_QUESTIONS.md
+```
+No Docker? Run directly: `cd backend && pip install -r requirements.txt && CBM_PATIENT_TOKEN=... CBM_CAREGIVER_TOKEN=... uvicorn app.main:app_factory --factory --port 8000`.
+Keep the machine always on and set to auto-start the service after power cuts.
+
+## 3. Make the API reachable over HTTPS for free (pick one) — ADR-005
+Because the PWA is HTTPS, the API must be HTTPS too.
+- **Tailscale Funnel/Serve** — free personal plan, gives an `https://<machine>.ts.net` URL without buying a domain. `TODO(verify)` current limits and whether Funnel is allowed on the free plan.
+- **Cloudflare Quick Tunnel** (`cloudflared tunnel --url http://localhost:8000`) — free, no account, but the URL changes on restart. Fine for testing only.
+- **Cloudflare Named Tunnel** — stable URL but requires a domain you own (costs money) → not free.
+Never open router ports and never expose port 8000 directly.
+
+## 4. Install on the phones
+**Mom's iPhone** (iOS ≥ 16.4 recommended): Safari → open the Pages URL → Share → *Add to Home Screen* → open from the new icon → Settings in the app → enter server URL + **patient** token + your phone number.
+**Mom's Android**: Chrome → open URL → menu → *Install app* → same setup.
+**Caregiver Samsung**: install the **ntfy** app (Google Play or F-Droid), subscribe to your private topic on your ntfy server; set the app to *Unrestricted* battery use and disable "Put unused apps to sleep"; allow the topic's channel to bypass Do Not Disturb. Open the PWA with the **caregiver** token.
+**Caregiver iPhone** (if applicable): ntfy iOS app; iOS cannot bypass Silent/Focus for these pushes — keep volume on. `TODO(verify)` ntfy iOS + self-hosted `upstream-base-url` steps.
+
+## 5. First-run checklist
+- [ ] `https://<api>/healthz` returns `{"ok":true}` from the phone's mobile data
+- [ ] Add a test medication + schedule as caregiver; log TAKEN on mom's phone; confirm a second TAKEN of the same slot is blocked
+- [ ] Enter BP 185/110 → caregiver receives a CRITICAL push within seconds (then delete test data)
+- [ ] Turn off Wi-Fi on mom's phone, log a dose, turn on → it syncs
+- [ ] Skip a dose slot → caregiver gets MISSED after grace period
+- [ ] Physician has reviewed `docs/SAFETY.md` thresholds (**required before real use**)

@@ -1,0 +1,40 @@
+# Clinical Safety Rules
+
+> CareBridge Mom is a **family reminder and monitoring aid, not a medical device**. It never replaces the doctor's instructions. Every threshold below is a **default from SRAD v2.2 §3.5 and has NOT been signed off by a physician** (`clinician_signoff: false` in `shared/thresholds.default.json`). Before real use, the treating doctor must review this file and the thresholds, and the flag is flipped only after that.
+
+## 1. Implemented thresholds (source: SRAD v2.2 §3.5)
+| Metric | Rule | Severity |
+|---|---|---|
+| BP | SYS ≥ 180 or DIA ≥ 120 | CRITICAL_HIGH |
+| BP | SYS < 90 or DIA < 60 | CRITICAL_LOW |
+| BP | SYS ≥ 140 or DIA ≥ 90 | WARNING_HIGH |
+| BP validity | SYS 40–300, DIA 20–200 | else INVALID (rejected, never logged) |
+| Glucose | < 70 mg/dL | CRITICAL_LOW |
+| Glucose | > 300 any time, or > 250 fasting | CRITICAL_HIGH |
+| Glucose | > 140 fasting, or > 200 two hours after a meal | WARNING_HIGH |
+| Glucose validity | 20–700 mg/dL | else INVALID |
+
+Precedence: INVALID → CRITICAL_HIGH → CRITICAL_LOW → WARNING_HIGH → NORMAL.
+Boundaries are pinned by `shared/threshold_vectors.json` (run by both backend and web tests).
+
+## 2. Issues found in the SRAD that the doctor must decide (see OPEN_QUESTIONS.md)
+1. **Glucose with unknown meal context** — SRAD does not say. Baseline: critical rules apply; warning at >200. This may miss a fasting 141–200. The UI should force a context choice (Phase 1).
+2. **"Low BP" as CRITICAL** for DIA < 60 alone — common and often harmless in elderly people on antihypertensives; may cause alert fatigue or false alarms. Confirm.
+3. **Alert fatigue**: a hypertensive patient may sit in "WARNING_HIGH" (≥140) daily. Consider per-patient personalised thresholds and a daily digest for WARNING level (Phase 2).
+4. **Hypoglycemia on-screen prompt** (SRAD: "Sugar Intake Prompt") — wording/instruction is clinical advice. Not implemented. Needs doctor-approved text, hard-coded, never LLM-generated.
+5. **Single reading vs trend**: one reading triggers critical alerts. Doctors usually re-measure after rest; consider a "re-measure in 5 min" confirmation flow (Phase 2).
+6. **SKIPPED vs symptom**: SRAD logs symptoms (dizzy, nausea). Define which symptoms escalate.
+
+## 3. Medication & interaction rules
+- Interaction warnings come from a **curated, source-cited rules table reviewed by a pharmacist/doctor**, never from an LLM and never from web search results.
+- Warnings use conservative wording: *"Ask the doctor or pharmacist before taking this"*. No "safe/unsafe" verdicts.
+- Do not bundle drug data whose licence is unverified. `TODO(verify)`: licence of Egyptian Drug Authority price lists / any dataset before bundling. Until then, caregiver enters medications manually.
+- Brand→generic mappings (e.g. Cosempril, Elacard, Nexiresura mentioned in the SRAD) must be verified against the actual prescription box/leaflet, not assumed.
+
+## 4. Data & privacy
+- No PHI in push payloads. No analytics. Health data stays on the family phones and the owner's server.
+- Prescription/meter photos stay local or on the owner's server; never uploaded to third parties.
+- Backups: the owner's `data/` folder; encrypt the disk or the backup (open question).
+
+## 5. Human-in-the-loop
+Any value or medication extracted by OCR/VLM/voice must be shown to a human next to the source image and confirmed before it is saved. Low confidence (< 0.85) or out-of-range → reject and ask for manual entry.
