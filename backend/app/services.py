@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 
 from . import notifier
 from .config import Settings
+from .thresholds import load_thresholds
 from .thresholds import classify_bp, classify_glucose
 
 # Generic Arabic texts. Hard-coded on purpose: an LLM must never author alert text.
@@ -19,6 +20,8 @@ ALERT_TEXT = {
     "MISSED_DOSE": ("جرعة فائتة", "ماما لم تسجّل جرعة في موعدها"),
     "SKIPPED_DOSE": ("جرعة تم تخطيها", "ماما ضغطت تخطي على جرعة"),
     "OTC_MED_ADDED": ("دواء/فيتامين جديد", "ماما أضافت عنصرًا جديدًا ويحتاج مراجعتك"),
+    "LOW_STOCK": ("دواء قارب على الانتهاء", "عنصر في أدوية ماما قارب على الانتهاء"),
+    "DEVICE_STALE": ("تليفون ماما مش متصل", "تليفون ماما لم يتصل بالسيرفر منذ فترة طويلة"),
     "SOS_BUTTON": ("طوارئ", "ماما ضغطت زر الطوارئ"),
 }
 
@@ -116,7 +119,27 @@ def _apply_dose(conn, settings, p) -> str:
         return "rejected:slot_already_resolved"
     if p["status"] == "SKIPPED":
         create_alert(conn, settings, "SKIPPED_DOSE", "WARNING", p["id"])
+    elif p["status"] == "TAKEN":
+        _decrement_stock(conn, settings, p["medication_id"])
     return "applied"
+
+
+def _decrement_stock(conn, settings, medication_id: str) -> None:
+    """One TAKEN = one unit. Alert ONCE when remaining days < threshold (flag reset when stock is edited)."""
+    conn.execute("UPDATE medications SET current_stock = MAX(COALESCE(current_stock,0) - 1, 0) WHERE medication_id=?",
+                 (medication_id,))
+    row = conn.execute("SELECT current_stock, low_stock_alerted FROM medications WHERE medication_id=?",
+                       (medication_id,)).fetchone()
+    conn.commit()
+    if not row:
+        return
+    per_day = conn.execute("SELECT COUNT(*) FROM medication_schedules WHERE medication_id=? AND is_enabled=1",
+                           (medication_id,)).fetchone()[0] or 1
+    low_days = load_thresholds()["medication"]["low_stock_days"]
+    if row["current_stock"] / per_day < low_days and not row["low_stock_alerted"]:
+        conn.execute("UPDATE medications SET low_stock_alerted=1 WHERE medication_id=?", (medication_id,))
+        conn.commit()
+        create_alert(conn, settings, "LOW_STOCK", "WARNING", medication_id)
 
 
 def _apply_medication(conn, settings, role, p) -> str:
@@ -135,7 +158,9 @@ def _apply_medication(conn, settings, role, p) -> str:
         "is_active,current_stock,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?) "
         "ON CONFLICT(medication_id) DO UPDATE SET name_en=excluded.name_en,name_ar=excluded.name_ar,"
         "strength=excluded.strength,instructions_ar=excluded.instructions_ar,approval_status=excluded.approval_status,"
-        "is_active=excluded.is_active,current_stock=excluded.current_stock,updated_at=excluded.updated_at",
+        "is_active=excluded.is_active,current_stock=excluded.current_stock,"
+        "low_stock_alerted=CASE WHEN excluded.current_stock<>medications.current_stock THEN 0 ELSE medications.low_stock_alerted END,"
+        "updated_at=excluded.updated_at",
         (p["id"], p["name_en"], p.get("name_ar"), p["strength"], p["instructions_ar"], source, approval,
          int(p.get("is_active", 1)), p.get("current_stock", 30), utcnow()),
     )
