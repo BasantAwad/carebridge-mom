@@ -1,0 +1,24 @@
+{
+  "_comment": "SINGLE SOURCE OF TRUTH for alert thresholds. Used by backend (Python) and web (JS). Values come from SRAD section 3.5 and are DEFAULTS ONLY. They MUST be reviewed and signed off by the treating physician before real use. See docs/SAFETY.md.",
+  "version": 1,
+  "clinician_signoff": false,
+  "blood_pressure": {
+    "valid_range": { "systolic_min": 40, "systolic_max": 300, "diastolic_min": 20, "diastolic_max": 200 },
+    "critical_high": { "systolic_gte": 180, "diastolic_gte": 120 },
+    "warning_high": { "systolic_gte": 140, "diastolic_gte": 90 },
+    "critical_low": { "systolic_lt": 90, "diastolic_lt": 60 }
+  },
+  "glucose_mgdl": {
+    "valid_range": { "min": 20, "max": 700 },
+    "critical_low_lt": 70,
+    "critical_high_any_time_gt": 300,
+    "fasting": { "critical_high_gt": 250, "warning_high_gt": 140 },
+    "postprandial_2h": { "warning_high_gt": 200 },
+    "unknown_context_warning_high_gt": 200
+  },
+  "medication": {
+    "grace_period_minutes": 30,
+    "reminder_offsets_minutes": [0, 15],
+    "low_stock_days": 5
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "_comment": "Golden test vectors. BOTH backend/tests and web/tests MUST pass every row. Changing a row = changing clinical behaviour: requires physician review.",
+  "bp": [
+    { "sys": 120, "dia": 80, "expect": "NORMAL" },
+    { "sys": 139, "dia": 89, "expect": "NORMAL" },
+    { "sys": 140, "dia": 80, "expect": "WARNING_HIGH" },
+    { "sys": 130, "dia": 90, "expect": "WARNING_HIGH" },
+    { "sys": 179, "dia": 119, "expect": "WARNING_HIGH" },
+    { "sys": 180, "dia": 80, "expect": "CRITICAL_HIGH" },
+    { "sys": 150, "dia": 120, "expect": "CRITICAL_HIGH" },
+    { "sys": 89, "dia": 70, "expect": "CRITICAL_LOW" },
+    { "sys": 110, "dia": 59, "expect": "CRITICAL_LOW" },
+    { "sys": 90, "dia": 60, "expect": "NORMAL" },
+    { "sys": 39, "dia": 70, "expect": "INVALID" },
+    { "sys": 301, "dia": 80, "expect": "INVALID" },
+    { "sys": 120, "dia": 19, "expect": "INVALID" }
+  ],
+  "glucose": [
+    { "mgdl": 100, "context": "FASTING", "expect": "NORMAL" },
+    { "mgdl": 140, "context": "FASTING", "expect": "NORMAL" },
+    { "mgdl": 141, "context": "FASTING", "expect": "WARNING_HIGH" },
+    { "mgdl": 250, "context": "FASTING", "expect": "WARNING_HIGH" },
+    { "mgdl": 251, "context": "FASTING", "expect": "CRITICAL_HIGH" },
+    { "mgdl": 69, "context": "FASTING", "expect": "CRITICAL_LOW" },
+    { "mgdl": 70, "context": "FASTING", "expect": "NORMAL" },
+    { "mgdl": 200, "context": "AFTER_MEAL_2H", "expect": "NORMAL" },
+    { "mgdl": 201, "context": "AFTER_MEAL_2H", "expect": "WARNING_HIGH" },
+    { "mgdl": 300, "context": "AFTER_MEAL_2H", "expect": "WARNING_HIGH" },
+    { "mgdl": 301, "context": "AFTER_MEAL_2H", "expect": "CRITICAL_HIGH" },
+    { "mgdl": 201, "context": "UNKNOWN", "expect": "WARNING_HIGH" },
+    { "mgdl": 301, "context": "UNKNOWN", "expect": "CRITICAL_HIGH" },
+    { "mgdl": 150, "context": "UNKNOWN", "expect": "NORMAL" },
+    { "mgdl": 19, "context": "FASTING", "expect": "INVALID" },
+    { "mgdl": 701, "context": "FASTING", "expect": "INVALID" }
+  ]
+}
