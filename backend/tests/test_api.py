@@ -103,3 +103,21 @@ def test_missed_dose_detected_once_and_not_backfilled(env):
                  " VALUES ('s2','m1','09:00',?)", (tz_now.isoformat(),))
     conn.commit()
     assert check_missed_doses(conn, s, tz_now) == 0
+
+
+def test_schedule_caregiver_only_and_sos(env):
+    client, _, _, sent = env
+    sch = {"id": "s9", "medication_id": "m9", "scheduled_time_local": "08:00"}
+    r = client.post("/v1/sync/events", json=ev("evt-0011-kkkk", "schedule", sch), headers=C).json()
+    assert r["results"]["evt-0011-kkkk"] == "rejected:unknown_medication"
+    med = {"id": "m9", "name_en": "X", "strength": "5mg", "instructions_ar": "قرص"}
+    client.post("/v1/sync/events", json=ev("evt-0012-llll", "medication", med), headers=C)
+    r = client.post("/v1/sync/events", json=ev("evt-0007-gggg", "schedule", sch), headers=P).json()
+    assert r["results"]["evt-0007-gggg"] == "rejected:caregiver_only"
+    r = client.post("/v1/sync/events", json=ev("evt-0008-hhhh", "schedule", sch), headers=C).json()
+    assert r["results"]["evt-0008-hhhh"] == "applied"
+    assert client.get("/v1/schedules", headers=P).json()[0]["scheduled_time_local"] == "08:00"
+    bad = client.post("/v1/sync/events", json=ev("evt-0009-iiii", "schedule", {**sch, "scheduled_time_local": "25:99"}), headers=C).json()
+    assert bad["results"]["evt-0009-iiii"] == "rejected:bad_time"
+    client.post("/v1/sync/events", json=ev("evt-0010-jjjj", "sos", {"id": "sos1"}), headers=P)
+    assert sent[-1][0] == "CRITICAL"
