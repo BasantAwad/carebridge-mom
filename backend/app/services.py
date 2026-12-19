@@ -63,6 +63,10 @@ def apply_event(conn: sqlite3.Connection, settings: Settings, role: str, ev: dic
         result = _apply_dose(conn, settings, p)
     elif entity == "medication":
         result = _apply_medication(conn, settings, role, p)
+    elif entity == "schedule":
+        result = _apply_schedule(conn, role, p)
+    elif entity == "sos":
+        create_alert(conn, settings, "SOS_BUTTON", "CRITICAL", p.get("id"))
     else:
         return f"rejected:unknown_entity:{entity}"
     if result == "applied":
@@ -138,4 +142,25 @@ def _apply_medication(conn, settings, role, p) -> str:
     conn.commit()
     if role == "PATIENT":
         create_alert(conn, settings, "OTC_MED_ADDED", "INFO", p["id"])
+    return "applied"
+
+
+def _apply_schedule(conn, role, p) -> str:
+    if role != "CAREGIVER":
+        return "rejected:caregiver_only"
+    if not conn.execute("SELECT 1 FROM medications WHERE medication_id=?", (p["medication_id"],)).fetchone():
+        return "rejected:unknown_medication"
+    hh, _, mm = p["scheduled_time_local"].partition(":")
+    if not (hh.isdigit() and mm.isdigit() and 0 <= int(hh) < 24 and 0 <= int(mm) < 60):
+        return "rejected:bad_time"
+    conn.execute(
+        "INSERT INTO medication_schedules(schedule_id,medication_id,scheduled_time_local,days_of_week,"
+        "grace_period_minutes,is_enabled,updated_at) VALUES (?,?,?,?,?,?,?) "
+        "ON CONFLICT(schedule_id) DO UPDATE SET scheduled_time_local=excluded.scheduled_time_local,"
+        "days_of_week=excluded.days_of_week,grace_period_minutes=excluded.grace_period_minutes,"
+        "is_enabled=excluded.is_enabled,updated_at=excluded.updated_at",
+        (p["id"], p["medication_id"], p["scheduled_time_local"], p.get("days_of_week", "1,2,3,4,5,6,7"),
+         int(p.get("grace_period_minutes", 30)), int(p.get("is_enabled", 1)), utcnow()),
+    )
+    conn.commit()
     return "applied"

@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { classifyBP, classifyGlucose } from '../src/thresholds.js';
+import { canLogDose, takenToday, slotToUtcIso, localDateKey } from '../src/guard.js';
+
+const read = p => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8'));
+const T = read('../../shared/thresholds.default.json');
+const V = read('../../shared/threshold_vectors.json');
+
+for (const r of V.bp) test(`bp ${r.sys}/${r.dia} -> ${r.expect}`, () => assert.equal(classifyBP(r.sys, r.dia, T), r.expect));
+for (const r of V.glucose) test(`glucose ${r.mgdl} ${r.context} -> ${r.expect}`, () => assert.equal(classifyGlucose(r.mgdl, r.context, T), r.expect));
+
+test('double-dose: same slot cannot be resolved twice', () => {
+  const logs = [{ schedule_id: 's1', scheduled_datetime_utc: 'X', status: 'TAKEN' }];
+  assert.equal(canLogDose(logs, 's1', 'X').ok, false);
+  assert.equal(canLogDose(logs, 's1', 'Y').ok, true);
+  assert.equal(canLogDose(logs, 's2', 'X').ok, true);
+});
+
+test('takenToday uses Cairo calendar day, not UTC', () => {
+  // 22:30 UTC on Jan 1 = 00:30 Cairo on Jan 2 (UTC+2 in winter)
+  const logs = [{ medication_id: 'm', status: 'TAKEN', action_datetime_utc: '2026-01-01T22:30:00+00:00' }];
+  assert.equal(takenToday(logs, 'm', new Date('2026-01-02T08:00:00Z')).taken, true);
+  assert.equal(takenToday(logs, 'm', new Date('2026-01-01T12:00:00Z')).taken, false);
+});
+
+test('slotToUtcIso converts Cairo local time (winter UTC+2)', () => {
+  assert.equal(slotToUtcIso('08:00', new Date('2026-01-05T10:00:00Z')), '2026-01-05T06:00:00.000+00:00'.replace('.000', ''));
+  assert.equal(localDateKey(new Date('2026-01-01T22:30:00Z')), '2026-01-02');
+});

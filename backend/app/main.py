@@ -18,7 +18,7 @@ from .thresholds import load_thresholds
 
 class Event(BaseModel):
     event_id: str = Field(min_length=8, max_length=64)
-    entity: Literal["health_measurement", "dose_log", "medication"]
+    entity: Literal["health_measurement", "dose_log", "medication", "schedule", "sos"]
     op: Literal["UPSERT"] = "UPSERT"
     payload: dict[str, Any]
 
@@ -80,6 +80,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def medications(_: str = Depends(auth)):
         rows = conn.execute("SELECT * FROM medications ORDER BY name_en").fetchall()
         return [dict(r) for r in rows]
+
+    @app.get("/v1/schedules")
+    def schedules(_: str = Depends(auth)):
+        return [dict(r) for r in conn.execute("SELECT * FROM medication_schedules ORDER BY scheduled_time_local")]
 
     @app.post("/v1/medications/{medication_id}/review")
     def review(medication_id: str, decision: Literal["APPROVED", "REJECTED"], _: str = Depends(caregiver_only)):
