@@ -6,8 +6,8 @@ Installable on **iPhone and Android/Samsung** as a PWA — no app store, no fees
 > ⚠️ Not a medical device. Thresholds are **unreviewed defaults** until a physician signs them off (`docs/SAFETY.md`).
 
 ## Status
-Baseline scaffold. Working: Arabic RTL PWA (due meds + double-dose guard, BP/glucose entry, SOS, add-OTC-pending-review, offline outbox sync), FastAPI backend (server-side severity, alerts, missed-dose detector, ntfy push), 69 passing tests.
-Not yet done/verified: reminders to mom (Web Push), caregiver UI, drug catalog, AI features, Docker + real-device testing. See `docs/ROADMAP.md`.
+Baseline scaffold. Working: Arabic RTL PWA (due meds + double-dose guard, BP/glucose entry, SOS, add-OTC-pending-review, offline outbox sync), FastAPI backend (server-side severity, alerts, missed-dose detector, ntfy push), 77 passing tests + a real-Chrome end-to-end smoke test.
+Also: caregiver screens, Web Push reminders, refill alerts, stale-phone alert, printable doctor summary, backups. Not yet done/verified: drug catalog + interaction rules, AI features (voice/photo), Docker + real iPhone/Samsung testing. See `docs/ROADMAP.md`.
 
 ## Quick start (dev)
 ```bash

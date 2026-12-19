@@ -17,3 +17,6 @@ label { display:flex; flex-direction:column; gap:4px; font-weight:700; }
 .msg { font-weight:700; min-height:2em; } .msg.NORMAL { color:var(--green); } .msg.WARNING_HIGH { color:var(--amber); }
 .msg.CRITICAL_HIGH, .msg.CRITICAL_LOW { color:var(--red); }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 4px solid #ff9100; outline-offset: 2px; }
+table { width:100%; border-collapse:collapse; } td { border:2px solid #222; padding:8px; }
+.small-note { font-size:16px; color:#444; }
+@media print { button, .link, a.big { display:none !important; } body { font-size: 14pt; } }

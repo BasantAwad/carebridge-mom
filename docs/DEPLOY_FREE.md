@@ -16,6 +16,9 @@ docker compose up -d --build   # UNTESTED in scaffold — report problems in OPE
 No Docker? Run directly: `cd backend && pip install -r requirements.txt && CBM_PATIENT_TOKEN=... CBM_CAREGIVER_TOKEN=... uvicorn app.main:app_factory --factory --port 8000`.
 Keep the machine always on and set to auto-start the service after power cuts.
 
+### Enable reminders to mom (Web Push, free)
+`python3 tools/gen_vapid.py` → paste the three `CBM_VAPID_*` lines into `.env`, restart. On mom's phone: Settings in the app → **تفعيل تذكيرات الدوا** (iPhone: only works from the Home-Screen app). Backups: `python3 tools/backup.py data/carebridge.sqlite3 backups/` nightly via cron.
+
 ## 3. Make the API reachable over HTTPS for free (pick one) — ADR-005
 Because the PWA is HTTPS, the API must be HTTPS too.
 - **Tailscale Funnel/Serve** — free personal plan, gives an `https://<machine>.ts.net` URL without buying a domain. `TODO(verify)` current limits and whether Funnel is allowed on the free plan.

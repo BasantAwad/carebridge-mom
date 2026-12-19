@@ -23,5 +23,13 @@ export const T = {
   sendAlert: 'ابعت تنبيه لابني',
   noMeds: 'مفيش أدوية متسجلة. ابنك هيضيفها.',
   offline: 'مفيش إنترنت — هيتبعت لما النت يرجع',
+  alerts: 'التنبيهات', medsAndSchedules: 'الأدوية والمواعيد', doctorSummary: 'ملخص للدكتور', print: 'طباعة',
+  approve: 'موافقة', reject: 'رفض', ack: 'تم الاطلاع', addSchedule: 'إضافة ميعاد', stock: 'المخزون', newMed: 'إضافة دواء جديد',
+  enablePush: 'تفعيل تذكيرات الدوا', pushOk: 'تم تفعيل التذكيرات', pushFail: 'مش قادر أفعّل التذكيرات على التليفون ده',
+  listen: 'اسمعي', chooseContext: 'اختاري وقت القياس', rejectedNote: 'في تسجيلات السيرفر ما قبلهاش — راجعي ابنك',
+  signoffWarn: 'تنبيه: حدود الإنذار لم يراجعها الطبيب بعد', noAlerts: 'لا توجد تنبيهات جديدة', loadFail: 'تعذر الاتصال بالسيرفر',
+  adherence: 'الالتزام بالدوا', avgBP: 'متوسط الضغط', avgSugar: 'متوسط السكر', prescribed: 'أدوية بروشتة الدكتور',
+  otc: 'فيتامينات وأدوية أضافتها ماما', discontinued: 'أدوية متوقفة', last30: 'آخر 30 يوم', trend: 'الاتجاه',
+  IMPROVING: 'بيتحسن', STABLE: 'ثابت', WORSENING: 'بيسوء', INSUFFICIENT_DATA: 'بيانات غير كافية', time: 'الميعاد (24 ساعة)',
   setup: 'الإعدادات', serverUrl: 'عنوان السيرفر', token: 'رمز الدخول', comingSoon: 'قريبًا',
 };
