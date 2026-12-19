@@ -1,0 +1,21 @@
+# Open Questions (agents: append here instead of guessing)
+
+## For the physician
+- [ ] Sign off or change every threshold in `shared/thresholds.default.json` (SAFETY.md §1).
+- [ ] Glucose rule when meal context is unknown (SAFETY.md §2.1).
+- [ ] Is DIA < 60 alone a CRITICAL_LOW alert for this patient?
+- [ ] Approved Arabic wording for the hypoglycemia prompt and for reading feedback (`i18n.js` `sev`).
+- [ ] Personalised thresholds for this patient (LVH, current regimen).
+
+## For the owner
+- [ ] Which free HTTPS path to the home server: Tailscale Funnel/Serve vs Cloudflare Tunnel (ADR-005)?
+- [ ] Is a PC/laptop available 24/7 at home for the server?
+- [ ] Mom's phone model/OS version (iPhone ≥ 16.4 needed for Web Push)? Caregiver Samsung model/One UI version?
+- [ ] Prescription brand names to seed (verified from the actual boxes).
+
+## Technical `TODO(verify)`
+- [ ] Current ntfy self-hosting + iOS push (upstream) setup, from ntfy docs.
+- [ ] Current free-tier terms of any tunnel service chosen.
+- [ ] Docker image/compose in this repo have **not** been built or run yet (no Docker daemon during scaffolding).
+- [ ] PWA not yet tested on a real iPhone or Samsung device.
+- [ ] ntfy `Title` RFC-2047 header for Arabic: verify rendering on both phones.

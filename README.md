@@ -1,0 +1,34 @@
+# CareBridge Mom — رعاية ماما
+
+Free, open-source, offline-first **Egyptian-Arabic medication & vitals companion** for an elderly patient and her caregiver.
+Installable on **iPhone and Android/Samsung** as a PWA — no app store, no fees.
+
+> ⚠️ Not a medical device. Thresholds are **unreviewed defaults** until a physician signs them off (`docs/SAFETY.md`).
+
+## Status
+Baseline scaffold. Working: Arabic RTL PWA (due meds + double-dose guard, BP/glucose entry, SOS, add-OTC-pending-review, offline outbox sync), FastAPI backend (server-side severity, alerts, missed-dose detector, ntfy push), 69 passing tests.
+Not yet done/verified: reminders to mom (Web Push), caregiver UI, drug catalog, AI features, Docker + real-device testing. See `docs/ROADMAP.md`.
+
+## Quick start (dev)
+```bash
+# backend
+cd backend && pip install -r requirements-dev.txt && python -m pytest -q
+CBM_PATIENT_TOKEN=p CBM_CAREGIVER_TOKEN=c CBM_DB_PATH=../data/dev.sqlite3 uvicorn app.main:app_factory --factory --reload
+# web (no build step)
+cp ../shared/thresholds.default.json ../web/ && cd ../web && npm test && python3 -m http.server 5173
+```
+Open `http://localhost:5173`, Settings → server `http://localhost:8000`, token `p`. (CORS: set `CBM_CORS_ORIGINS=http://localhost:5173`.)
+
+## Docs (read in this order)
+1. `AGENTS.md` — strict rules for any AI working here
+2. `docs/SRAD.md` — requirements & architecture v3
+3. `docs/DECISIONS.md` — why PWA, why free stack
+4. `docs/SAFETY.md` — clinical rules & open medical questions
+5. `docs/ROADMAP.md` — next tasks with acceptance criteria
+6. `docs/DEPLOY_FREE.md` — hosting + installing on the phones
+7. `docs/OPEN_QUESTIONS.md`
+
+## Layout
+`shared/` thresholds + golden vectors · `backend/` FastAPI · `web/` PWA · `tools/` · `docs/` · `.github/` CI + Pages
+
+License: MIT

@@ -1,0 +1,100 @@
+# Software Requirements & Architecture Document (SRAD) — v3.0
+
+**Project:** CareBridge Mom (`رعاية ماما`) · **Locale:** Egyptian Arabic (`ar-EG`), RTL · **License:** MIT
+**Supersedes:** v2.2 (archived at `docs/archive/SRAD_v2.2_original.md`). Where v3 and v2.2 differ, v3 wins; the delta is in §2.
+Binding companions: `AGENTS.md`, `docs/SAFETY.md`, `docs/DECISIONS.md`.
+
+## 1. Purpose
+An offline-first, elderly-friendly medication and vital-sign companion for one patient (mother) and one caregiver (son/daughter), covering a multi-drug regimen (hypertension, diabetes, LVH, anti-inflammatories), OTC vitamins, an **Omron M2 Basic (HEM-7120-E)** BP monitor and a **3G GLM-74** glucometer.
+**Hard constraints:** 100 % free and open source; no app-store publishing; used over home Wi-Fi; must work on **iPhone and Samsung/Android**; AI-agent-proof (strict rules in `AGENTS.md`).
+
+### Personas
+- **Mother (Patient mode):** ≤ 5 big actions, Egyptian Arabic, high contrast, 64 dp targets, 20 px+ text.
+- **Caregiver:** approves OTC additions, edits schedules, receives alerts, reviews trends.
+
+## 2. What changed from v2.2 (and why)
+| # | v2.2 | v3 | Reason |
+|---|---|---|---|
+| 1 | USB-sideloaded Android APKs | **Installable PWA** (iPhone + Android) hosted on GitHub Pages | Free iOS support is impossible natively (ADR-002) |
+| 2 | On-device exact alarms, boot receivers, ADB provisioning | Server-side scheduler + Web Push + visible due list; server detects MISSED | PWAs cannot guarantee background alarms |
+| 3 | Samsung `IMPORTANCE_HIGH` DND-bypass channel | ntfy app at urgent priority + documented Samsung settings | Not available to web apps |
+| 4 | PostgreSQL option, device/user tables | SQLite only, 2 bearer tokens | One household; less to break |
+| 5 | LLM/VLM/voice core of the product | **Optional Phase 3**, fenced, eval-gated | Unproven on Egyptian dialect/handwriting; safety (ADR-006) |
+| 6 | Thresholds hard-coded in prose | Single JSON + golden vectors shared by Python and JS | Prevent drift and hallucinated edits |
+| 7 | Push payload not specified | No PHI in pushes; generic Arabic text | Privacy |
+| 8 | OCR "much better than Tesseract" | Marked hypothesis; must pass own eval (P3-0) | Unverified claim |
+| 9 | Interaction check via OpenFDA/RxNorm/web search | Curated, pharmacist-reviewed rules table only | US datasets ≠ Egyptian market; web results unsafe for clinical decisions |
+
+## 3. Functional requirements and status
+| ID | Requirement | Status |
+|---|---|---|
+| F1 | Home with max 5 actions (due meds, add med, log reading, assistant, emergency) | ✅ (assistant placeholder) |
+| F2 | Due list with big Taken/Skip, per-slot double-dose guard, "taken today?" answer from logs | ✅ |
+| F3 | BP/glucose manual entry, instant offline severity feedback, implausible values rejected | ✅ |
+| F4 | Server recomputes severity; CRITICAL/WARNING → caregiver push + stored alert | ✅ |
+| F5 | Missed-dose detection after grace period, no back-fill, idempotent | ✅ |
+| F6 | Patient-added meds forced to `PENDING_CAREGIVER_REVIEW`; caregiver approve/reject | ✅ API · ⬜ UI (P1-2) |
+| F7 | SOS: one-tap alert (CRITICAL) + `tel:` call to caregiver | ✅ |
+| F8 | Offline-first outbox, idempotent sync, rejected-event store | ✅ |
+| F9 | Reminders to mom (Web Push T+0, T+15) | ⬜ P1-1 |
+| F10 | Caregiver UI (approvals, schedules, alerts, thresholds) | ⬜ P1-2 |
+| F11 | Refill countdown, low-stock alerts | ⬜ P1-5 |
+| F12 | Drug catalog + autocomplete + interaction warnings | ⬜ P2 |
+| F13 | Doctor-visit summary (printable), analytics, trajectory | ⬜ P2 |
+| F14 | Photo-to-schedule / photo-to-reading with HITL | ⬜ P3 |
+| F15 | Egyptian-Arabic voice Q&A, template answers | ⬜ P3 |
+
+## 4. Architecture
+```
+ Mom's phone (PWA)                         Home PC (Docker, free)                Caregiver
+ ┌──────────────────────┐   HTTPS (free     ┌────────────────────────────┐   ntfy push   ┌───────────────┐
+ │ ar-EG RTL UI         │   tunnel, ADR-5)  │ FastAPI  /v1/*             │──────────────▶│ ntfy app +    │
+ │ IndexedDB + outbox   │◀─────────────────▶│  • auth (2 bearer tokens)  │  (generic     │ PWA (caregiver│
+ │ guard.js, thresholds │  idempotent sync  │  • recompute severity      │   text only)  │  token)       │
+ │ service worker shell │                   │  • missed-dose scheduler   │               └───────────────┘
+ └──────────────────────┘                   │ SQLite (WAL)  ntfy server  │
+                                            └────────────────────────────┘
+ Static code: GitHub Pages (no data)         Phase 3 (optional): Ollama/Whisper/Piper on same PC
+```
+
+### Key flows
+**Critical reading:** phone classifies offline → shows warning → outbox → `POST /v1/sync/events` → server re-classifies (ignores client severity) → alert row → ntfy push → caregiver opens app → `GET /v1/alerts/unacknowledged` → `POST /v1/alerts/{id}/ack`. If push fails, polling still finds it.
+**Dose:** slot = (schedule_id, scheduled UTC instant). First resolution wins (`ux_dose_slot`). Server scheduler inserts `MISSED/AUTO_TIMEOUT` after `scheduled + grace`.
+**OTC add:** patient event → server forces `PENDING_CAREGIVER_REVIEW` + `OTC_SELF_ADDED` → `OTC_MED_ADDED` INFO alert → caregiver approves.
+
+## 5. API (v1) — implemented
+All routes except `/healthz` need `Authorization: Bearer <token>`. Roles: PATIENT, CAREGIVER.
+| Method & path | Role | Purpose |
+|---|---|---|
+| `GET /healthz` | none | liveness |
+| `GET /v1/thresholds` | any | active thresholds |
+| `POST /v1/sync/events` | any | batch ≤ 200 events `{event_id, entity, payload}`; entities: `health_measurement`, `dose_log`, `medication`, `schedule` (caregiver only), `sos`. Returns per-event `applied` / `duplicate` / `rejected:<reason>` |
+| `GET /v1/medications`, `GET /v1/schedules`, `GET /v1/dose-logs?since_utc=` | any | pull-down |
+| `POST /v1/medications/{id}/review?decision=APPROVED\|REJECTED` | caregiver | approve/reject |
+| `GET /v1/alerts/unacknowledged`, `POST /v1/alerts/{id}/ack` | caregiver | alert inbox |
+
+## 6. Data model
+Implemented subset in `backend/app/db.py` (SQLite): `processed_events`, `medications`, `medication_schedules`, `dose_logs`, `health_measurements`, `caregiver_alerts`, `audit_logs`. Column names follow v2.2 §5. **Deferred tables** (`drug_catalog`, `drug_catalog_fts`, `prescriptions`, `device_profiles`, `alert_thresholds`, `ai_interaction_logs`) keep the v2.2 definitions until their roadmap phase; adapt FTS5 usage to the chosen client-side index.
+
+## 7. Non-functional requirements
+- **Accessibility:** touch ≥ 64 dp, body ≥ 20 px, WCAG AAA contrast, RTL, visible focus, vibration feedback (audio chimes: Phase 1).
+- **Reliability:** idempotent events, atomic local write + outbox, push best-effort + polling, no silent data loss (rejections stored).
+- **Security:** constant-time token compare, CORS allow-list, no secrets in git, no PHI in pushes, `textContent`-only DOM, audit log of accepted events. Tokens live in `localStorage` of the family phones (acceptable for threat model: private household; rotate by editing `.env`).
+- **Performance:** UI shell cached by service worker; no framework; sub-second local interactions.
+- **Privacy:** data only on the family phones and the owner's server.
+- **Cost:** 0 (ADR-001).
+
+## 8. Testing & verification
+`cd backend && python -m pytest -q` (37) · `cd web && npm test` (32) · CI on every push. Golden vectors in `shared/` are the clinical contract. **Not yet verified:** Docker build, real iPhone/Samsung install, Web Push, ntfy delivery.
+
+## 9. Recommendations added in v3 (beyond the brief)
+1. **Alert-fatigue controls**: per-patient thresholds, WARNING-level daily digest, "re-measure in 5 min" flow.
+2. **Escalation to a second caregiver** if the first doesn't acknowledge a CRITICAL alert within N minutes (needs a second ntfy topic).
+3. **Dead-man's switch**: server alerts caregiver if mom's phone hasn't synced for X hours (catches dead battery / lost Wi-Fi, which a PWA can't signal).
+4. **Backups** (nightly SQLite `.backup` + restore drill).
+5. **Pill-box photo verification** step in HITL when caregiver adds a prescription.
+6. **Symptom check-in** after critical readings using fixed tap choices (no free-text AI).
+7. **Printable doctor summary** first as a print stylesheet (zero deps) before any PDF library.
+8. **Read-aloud via device TTS** (`speechSynthesis`, free, offline on most phones) as a Phase 1 stand-in for Piper — verify Arabic voice availability on mom's phone first.
+9. **Threshold changes audit** and `clinician_signoff` flag surfaced in the caregiver UI.
+10. **Consider a simple large-print paper fallback** (weekly schedule PDF) for outages.

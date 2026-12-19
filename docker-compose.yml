@@ -1,0 +1,28 @@
+# 100% free, self-hosted. Run on any always-on PC / spare laptop / Raspberry Pi.
+# Expose over HTTPS for free with a Cloudflare Tunnel (see docs/DEPLOY_FREE.md). Never expose port 8000 raw to the internet.
+services:
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    env_file: .env
+    environment:
+      CBM_DB_PATH: /data/carebridge.sqlite3
+    volumes:
+      - ./data:/data
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+
+  ntfy:
+    image: binwiederhier/ntfy:latest
+    command: serve
+    environment:
+      NTFY_BASE_URL: ${NTFY_BASE_URL:-http://localhost:8080}
+      NTFY_AUTH_DEFAULT_ACCESS: deny-all   # topics are private; create users with `ntfy user add`
+      NTFY_AUTH_FILE: /var/lib/ntfy/user.db
+    volumes:
+      - ./data/ntfy:/var/lib/ntfy
+    ports:
+      - "127.0.0.1:8080:80"
+    restart: unless-stopped
