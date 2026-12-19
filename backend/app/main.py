@@ -1,0 +1,117 @@
+from __future__ import annotations
+
+import asyncio
+import hmac
+from contextlib import asynccontextmanager
+from typing import Any, Literal
+
+from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
+from .config import Settings, get_settings
+from .db import connect
+from .scheduler import run_forever
+from .services import apply_event, utcnow
+from .thresholds import load_thresholds
+
+
+class Event(BaseModel):
+    event_id: str = Field(min_length=8, max_length=64)
+    entity: Literal["health_measurement", "dose_log", "medication"]
+    op: Literal["UPSERT"] = "UPSERT"
+    payload: dict[str, Any]
+
+
+class SyncRequest(BaseModel):
+    events: list[Event] = Field(max_length=200)
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    conn = connect(settings.db_path)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        if not settings.patient_token or not settings.caregiver_token:
+            raise RuntimeError("CBM_PATIENT_TOKEN and CBM_CAREGIVER_TOKEN must be set (see .env.example)")
+        task = asyncio.create_task(run_forever(conn, settings)) if settings.scheduler_enabled else None
+        yield
+        if task:
+            task.cancel()
+
+    app = FastAPI(title="CareBridge Mom API", version="0.1.0", lifespan=lifespan)
+    if settings.cors_origins:
+        app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins,
+                           allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type"])
+
+    def auth(authorization: str = Header(default="")) -> str:
+        token = authorization.removeprefix("Bearer ").strip()
+        if settings.patient_token and hmac.compare_digest(token, settings.patient_token):
+            return "PATIENT"
+        if settings.caregiver_token and hmac.compare_digest(token, settings.caregiver_token):
+            return "CAREGIVER"
+        raise HTTPException(status_code=401, detail="unauthorized")
+
+    def caregiver_only(role: str = Depends(auth)) -> str:
+        if role != "CAREGIVER":
+            raise HTTPException(status_code=403, detail="caregiver only")
+        return role
+
+    @app.get("/healthz")
+    def healthz():
+        return {"ok": True}
+
+    @app.get("/v1/thresholds")
+    def thresholds(_: str = Depends(auth)):
+        return load_thresholds()
+
+    @app.post("/v1/sync/events")
+    def sync(req: SyncRequest, role: str = Depends(auth)):
+        results = {}
+        for ev in req.events:
+            try:
+                results[ev.event_id] = apply_event(conn, settings, role, ev.model_dump())
+            except KeyError as e:
+                results[ev.event_id] = f"rejected:missing_field:{e.args[0]}"
+        return {"results": results, "server_time_utc": utcnow()}
+
+    @app.get("/v1/medications")
+    def medications(_: str = Depends(auth)):
+        rows = conn.execute("SELECT * FROM medications ORDER BY name_en").fetchall()
+        return [dict(r) for r in rows]
+
+    @app.post("/v1/medications/{medication_id}/review")
+    def review(medication_id: str, decision: Literal["APPROVED", "REJECTED"], _: str = Depends(caregiver_only)):
+        cur = conn.execute("UPDATE medications SET approval_status=?, updated_at=? WHERE medication_id=?",
+                           (decision, utcnow(), medication_id))
+        conn.commit()
+        if cur.rowcount == 0:
+            raise HTTPException(404, "not found")
+        return {"ok": True}
+
+    @app.get("/v1/dose-logs")
+    def dose_logs(since_utc: str = "1970-01-01T00:00:00+00:00", _: str = Depends(auth)):
+        rows = conn.execute("SELECT * FROM dose_logs WHERE created_at>=? ORDER BY created_at", (since_utc,)).fetchall()
+        return [dict(r) for r in rows]
+
+    @app.get("/v1/alerts/unacknowledged")
+    def unacked(_: str = Depends(caregiver_only)):
+        rows = conn.execute("SELECT * FROM caregiver_alerts WHERE acknowledged_at_utc IS NULL "
+                            "ORDER BY triggered_at_utc DESC LIMIT 100").fetchall()
+        return [dict(r) for r in rows]
+
+    @app.post("/v1/alerts/{alert_id}/ack")
+    def ack(alert_id: str, _: str = Depends(caregiver_only)):
+        cur = conn.execute("UPDATE caregiver_alerts SET acknowledged_at_utc=? WHERE alert_id=?", (utcnow(), alert_id))
+        conn.commit()
+        if cur.rowcount == 0:
+            raise HTTPException(404, "not found")
+        return {"ok": True}
+
+    app.state.conn = conn
+    return app
+
+
+def app_factory() -> FastAPI:  # uvicorn --factory app.main:app_factory
+    return create_app()

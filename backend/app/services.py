@@ -1,0 +1,141 @@
+"""Business logic. The server NEVER trusts client-computed severity: it recomputes."""
+from __future__ import annotations
+
+import json
+import sqlite3
+import uuid
+from datetime import datetime, timezone
+
+from . import notifier
+from .config import Settings
+from .thresholds import classify_bp, classify_glucose
+
+# Generic Arabic texts. Hard-coded on purpose: an LLM must never author alert text.
+ALERT_TEXT = {
+    "CRITICAL_BP": ("تنبيه عاجل: قياس ضغط خطير", "افتح التطبيق لمراجعة القياس فورًا"),
+    "WARNING_BP": ("تنبيه: قياس ضغط غير طبيعي", "افتح التطبيق لمراجعة القياس"),
+    "CRITICAL_GLUCOSE": ("تنبيه عاجل: قياس سكر خطير", "افتح التطبيق لمراجعة القياس فورًا"),
+    "WARNING_GLUCOSE": ("تنبيه: قياس سكر غير طبيعي", "افتح التطبيق لمراجعة القياس"),
+    "MISSED_DOSE": ("جرعة فائتة", "ماما لم تسجّل جرعة في موعدها"),
+    "SKIPPED_DOSE": ("جرعة تم تخطيها", "ماما ضغطت تخطي على جرعة"),
+    "OTC_MED_ADDED": ("دواء/فيتامين جديد", "ماما أضافت عنصرًا جديدًا ويحتاج مراجعتك"),
+    "SOS_BUTTON": ("طوارئ", "ماما ضغطت زر الطوارئ"),
+}
+
+
+def utcnow() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def create_alert(conn: sqlite3.Connection, settings: Settings, alert_type: str, severity: str, reference_id: str | None) -> str:
+    title, body = ALERT_TEXT[alert_type]
+    alert_id = str(uuid.uuid4())
+    now = utcnow()
+    conn.execute(
+        "INSERT INTO caregiver_alerts(alert_id,alert_type,severity,reference_id,title_ar,body_ar,triggered_at_utc)"
+        " VALUES (?,?,?,?,?,?,?)",
+        (alert_id, alert_type, severity, reference_id, title, body, now),
+    )
+    conn.commit()
+    if notifier.send_caregiver(settings, severity, title, body):
+        conn.execute("UPDATE caregiver_alerts SET delivered_at_utc=? WHERE alert_id=?", (utcnow(), alert_id))
+        conn.commit()
+    return alert_id
+
+
+def _audit(conn, role, action, table, target_id, payload):
+    conn.execute(
+        "INSERT INTO audit_logs(audit_id,actor_role,action_type,target_table,target_id,new_value_json,created_at)"
+        " VALUES (?,?,?,?,?,?,?)",
+        (str(uuid.uuid4()), role, action, table, target_id, json.dumps(payload, ensure_ascii=False), utcnow()),
+    )
+
+
+def apply_event(conn: sqlite3.Connection, settings: Settings, role: str, ev: dict) -> str:
+    """Returns 'applied' | 'duplicate' | 'rejected:<reason>'. Idempotent by event_id."""
+    if conn.execute("SELECT 1 FROM processed_events WHERE event_id=?", (ev["event_id"],)).fetchone():
+        return "duplicate"
+    entity, p = ev["entity"], ev["payload"]
+    result = "applied"
+    if entity == "health_measurement":
+        result = _apply_measurement(conn, settings, p)
+    elif entity == "dose_log":
+        result = _apply_dose(conn, settings, p)
+    elif entity == "medication":
+        result = _apply_medication(conn, settings, role, p)
+    else:
+        return f"rejected:unknown_entity:{entity}"
+    if result == "applied":
+        conn.execute("INSERT INTO processed_events(event_id,processed_at) VALUES (?,?)", (ev["event_id"], utcnow()))
+        _audit(conn, role, ev.get("op", "UPSERT"), entity, p.get("id", ""), p)
+        conn.commit()
+    return result
+
+
+def _apply_measurement(conn, settings, p) -> str:
+    if p["metric_type"] == "BLOOD_PRESSURE":
+        if p.get("secondary_value") is None:
+            return "rejected:missing_diastolic"
+        sev = classify_bp(p["primary_value"], p["secondary_value"])
+    elif p["metric_type"] == "BLOOD_GLUCOSE":
+        sev = classify_glucose(p["primary_value"], p.get("meal_context", "UNKNOWN"))
+    else:
+        return "rejected:bad_metric"
+    if sev == "INVALID":
+        return "rejected:out_of_physiological_range"  # client must ask the user to re-enter
+    conn.execute(
+        "INSERT OR IGNORE INTO health_measurements(measurement_id,metric_type,primary_value,secondary_value,pulse_bpm,"
+        "unit,meal_context,severity_level,capture_method,measured_at_utc,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        (p["id"], p["metric_type"], p["primary_value"], p.get("secondary_value"), p.get("pulse_bpm"), p["unit"],
+         p.get("meal_context", "UNKNOWN"), sev, p["capture_method"], p["measured_at_utc"], utcnow()),
+    )
+    conn.commit()
+    kind = "BP" if p["metric_type"] == "BLOOD_PRESSURE" else "GLUCOSE"
+    if sev.startswith("CRITICAL"):
+        create_alert(conn, settings, f"CRITICAL_{kind}", "CRITICAL", p["id"])
+    elif sev.startswith("WARNING"):
+        create_alert(conn, settings, f"WARNING_{kind}", "WARNING", p["id"])
+    return "applied"
+
+
+def _apply_dose(conn, settings, p) -> str:
+    try:
+        conn.execute(
+            "INSERT INTO dose_logs(dose_log_id,schedule_id,medication_id,scheduled_datetime_utc,action_datetime_utc,"
+            "status,logged_via,created_at) VALUES (?,?,?,?,?,?,?,?)",
+            (p["id"], p["schedule_id"], p["medication_id"], p["scheduled_datetime_utc"], p.get("action_datetime_utc"),
+             p["status"], p["logged_via"], utcnow()),
+        )
+        conn.commit()
+    except sqlite3.IntegrityError:
+        # Same slot already resolved (double-dose / duplicate): keep the first, do not overwrite.
+        return "rejected:slot_already_resolved"
+    if p["status"] == "SKIPPED":
+        create_alert(conn, settings, "SKIPPED_DOSE", "WARNING", p["id"])
+    return "applied"
+
+
+def _apply_medication(conn, settings, role, p) -> str:
+    # Patient-added items are ALWAYS pending until the caregiver approves (server-enforced).
+    if role == "PATIENT":
+        approval = "PENDING_CAREGIVER_REVIEW"
+        source = "OTC_SELF_ADDED"
+    else:
+        approval = p.get("approval_status", "APPROVED")
+        source = p.get("source_type", "CAREGIVER_ADDED")
+    existing = conn.execute("SELECT approval_status FROM medications WHERE medication_id=?", (p["id"],)).fetchone()
+    if existing and role == "PATIENT":
+        return "rejected:patient_cannot_edit_existing_medication"
+    conn.execute(
+        "INSERT INTO medications(medication_id,name_en,name_ar,strength,instructions_ar,source_type,approval_status,"
+        "is_active,current_stock,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?) "
+        "ON CONFLICT(medication_id) DO UPDATE SET name_en=excluded.name_en,name_ar=excluded.name_ar,"
+        "strength=excluded.strength,instructions_ar=excluded.instructions_ar,approval_status=excluded.approval_status,"
+        "is_active=excluded.is_active,current_stock=excluded.current_stock,updated_at=excluded.updated_at",
+        (p["id"], p["name_en"], p.get("name_ar"), p["strength"], p["instructions_ar"], source, approval,
+         int(p.get("is_active", 1)), p.get("current_stock", 30), utcnow()),
+    )
+    conn.commit()
+    if role == "PATIENT":
+        create_alert(conn, settings, "OTC_MED_ADDED", "INFO", p["id"])
+    return "applied"
