@@ -19,6 +19,10 @@ class Settings:
     ntfy_caregiver_topic: str = field(default_factory=lambda: os.getenv("CBM_NTFY_CAREGIVER_TOPIC", ""))
     ntfy_token: str = field(default_factory=lambda: os.getenv("CBM_NTFY_TOKEN", ""))
     cors_origins: list[str] = field(default_factory=lambda: _split(os.getenv("CBM_CORS_ORIGINS", "")))
+    vapid_public_key: str = field(default_factory=lambda: os.getenv("CBM_VAPID_PUBLIC_KEY", ""))
+    vapid_private_key: str = field(default_factory=lambda: os.getenv("CBM_VAPID_PRIVATE_KEY", ""))
+    vapid_subject: str = field(default_factory=lambda: os.getenv("CBM_VAPID_SUBJECT", ""))
+    stale_hours: float = field(default_factory=lambda: float(os.getenv("CBM_STALE_HOURS", "24")))
     scheduler_enabled: bool = field(default_factory=lambda: os.getenv("CBM_SCHEDULER", "1") == "1")
 
 

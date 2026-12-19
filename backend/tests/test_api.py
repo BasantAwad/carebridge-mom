@@ -121,3 +121,106 @@ def test_schedule_caregiver_only_and_sos(env):
     assert bad["results"]["evt-0009-iiii"] == "rejected:bad_time"
     client.post("/v1/sync/events", json=ev("evt-0010-jjjj", "sos", {"id": "sos1"}), headers=P)
     assert sent[-1][0] == "CRITICAL"
+
+
+# ---------- v0.2 features ----------
+from app import push as push_mod  # noqa: E402
+from app.scheduler import check_stale_device, send_reminders  # noqa: E402
+from app.summary import build_summary  # noqa: E402
+
+
+def _seed(conn, stock=6, sched_times=("08:00",), old=None):
+    old = old or "2026-01-01T00:00:00+00:00"
+    conn.execute("INSERT INTO medications(medication_id,name_en,strength,instructions_ar,source_type,current_stock,updated_at)"
+                 " VALUES ('m1','X','5mg','قرص','PRESCRIPTION',?,?)", (stock, old))
+    for i, t in enumerate(sched_times):
+        conn.execute("INSERT INTO medication_schedules(schedule_id,medication_id,scheduled_time_local,updated_at) VALUES (?,?,?,?)",
+                     (f"s{i}", "m1", t, old))
+    conn.commit()
+
+
+def test_low_stock_alert_once_and_reset_on_edit(env):
+    client, app, s, sent = env
+    _seed(app.state.conn, stock=6)  # 1 dose/day, threshold 5 days
+    def take(n):
+        d = {"id": f"d{n}", "schedule_id": "s0", "medication_id": "m1", "scheduled_datetime_utc": f"2026-01-0{n}T06:00:00+00:00",
+             "status": "TAKEN", "logged_via": "BIG_BUTTON"}
+        client.post("/v1/sync/events", json=ev(f"evt-stock-{n:04d}", "dose_log", d), headers=P)
+    take(1)  # stock 5 -> 5 days, not < 5
+    assert not any(x[1] == "دواء قارب على الانتهاء" for x in sent)
+    take(2)  # stock 4 -> alert
+    take(3)  # stock 3 -> no second alert
+    assert sum(x[1] == "دواء قارب على الانتهاء" for x in sent) == 1
+    assert app.state.conn.execute("SELECT current_stock FROM medications").fetchone()[0] == 3
+    med = {"id": "m1", "name_en": "X", "strength": "5mg", "instructions_ar": "قرص", "current_stock": 30}
+    client.post("/v1/sync/events", json=ev("evt-stock-edit", "medication", med), headers=C)
+    assert app.state.conn.execute("SELECT low_stock_alerted FROM medications").fetchone()[0] == 0
+
+
+def test_reminders_sent_once_per_offset(env, monkeypatch):
+    client, app, s, _ = env
+    pushed = []
+    monkeypatch.setattr(push_mod, "configured", lambda st: True)
+    monkeypatch.setattr(push_mod, "send_to_patient", lambda c, st, t, b, url="./": pushed.append(t) or 1)
+    _seed(app.state.conn)
+    t0 = datetime(2026, 1, 5, 6, 1, tzinfo=timezone.utc)  # 08:01 Cairo, slot 08:00
+    assert send_reminders(app.state.conn, s, t0) == 1
+    assert send_reminders(app.state.conn, s, t0) == 0  # idempotent
+    assert send_reminders(app.state.conn, s, t0 + timedelta(minutes=15)) == 1  # T+15
+    assert pushed == ["ميعاد الدوا", "افتكري الدوا"]
+    assert send_reminders(app.state.conn, s, t0 + timedelta(hours=3)) == 0  # too late: no stale reminders
+
+
+def test_no_reminder_after_dose_taken(env, monkeypatch):
+    client, app, s, _ = env
+    monkeypatch.setattr(push_mod, "configured", lambda st: True)
+    monkeypatch.setattr(push_mod, "send_to_patient", lambda *a, **k: 1)
+    _seed(app.state.conn)
+    app.state.conn.execute("INSERT INTO dose_logs(dose_log_id,schedule_id,medication_id,scheduled_datetime_utc,status,logged_via,created_at)"
+                           " VALUES ('x','s0','m1','2026-01-05T06:00:00+00:00','TAKEN','BIG_BUTTON','t')")
+    app.state.conn.commit()
+    assert send_reminders(app.state.conn, s, datetime(2026, 1, 5, 6, 1, tzinfo=timezone.utc)) == 0
+
+
+def test_stale_device_alert_once_and_cleared_on_contact(env):
+    client, app, s, sent = env
+    client.get("/v1/me", headers=P)  # heartbeat
+    later = datetime.now(timezone.utc) + timedelta(hours=25)
+    assert check_stale_device(app.state.conn, s, later) is True
+    assert check_stale_device(app.state.conn, s, later) is False
+    client.get("/v1/me", headers=P)  # back online
+    assert app.state.conn.execute("SELECT stale_alerted FROM device_state").fetchone()[0] == 0
+    assert any(x[1] == "تليفون ماما مش متصل" for x in sent)
+
+
+def test_push_subscribe_and_me(env):
+    client, *_ = env
+    sub = {"endpoint": "https://push.example/abc", "p256dh": "k", "auth": "a"}
+    assert client.post("/v1/push/subscribe", json=sub, headers=C).status_code == 403
+    assert client.post("/v1/push/subscribe", json=sub, headers=P).status_code == 200
+    assert client.get("/v1/me", headers=C).json()["role"] == "CAREGIVER"
+    assert client.get("/v1/push/public-key", headers=P).status_code == 503  # not configured in tests
+
+
+def test_summary_adherence_and_trajectory(env):
+    client, app, *_ = env
+    conn = app.state.conn
+    now = datetime(2026, 2, 1, tzinfo=timezone.utc)
+    _seed(conn)
+    def dose(i, days_ago, status):
+        conn.execute("INSERT INTO dose_logs(dose_log_id,schedule_id,medication_id,scheduled_datetime_utc,status,logged_via,created_at)"
+                     " VALUES (?,?,?,?,?,'BIG_BUTTON','t')", (f"dl{i}", "s0", "m1", (now - timedelta(days=days_ago)).isoformat(), status))
+    for i in range(4): dose(i, 1 + i, "TAKEN")
+    dose(10, 6, "MISSED")
+    def bp(i, days_ago, sys_):
+        conn.execute("INSERT INTO health_measurements(measurement_id,metric_type,primary_value,secondary_value,unit,severity_level,"
+                     "capture_method,measured_at_utc,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                     (f"b{i}", "BLOOD_PRESSURE", sys_, 80, "mmHg", "NORMAL", "MANUAL", (now - timedelta(days=days_ago)).isoformat(), "t"))
+    for i, d in enumerate((2, 4, 6)): bp(i, d, 130)       # current window
+    for i, d in enumerate((16, 18, 20)): bp(10 + i, d, 150)  # prior window
+    sm = build_summary(conn, 30, now)
+    assert sm["adherence"] == {"taken": 4, "not_taken": 1, "pct": 80.0}
+    assert sm["trajectory"]["bp"] == "IMPROVING" and sm["trajectory"]["bp_delta_systolic"] == -20.0
+    assert sm["trajectory"]["adherence"] == "INSUFFICIENT_DATA"
+    assert client.get("/v1/summary", headers=P).status_code == 403
+    assert client.get("/v1/summary", headers=C).status_code == 200

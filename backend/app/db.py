@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS medications (
         CHECK (approval_status IN ('APPROVED','PENDING_CAREGIVER_REVIEW','REJECTED')),
     is_active INTEGER NOT NULL DEFAULT 1,
     current_stock INTEGER DEFAULT 30,
+    low_stock_alerted INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS medication_schedules (
@@ -65,6 +66,23 @@ CREATE TABLE IF NOT EXISTS caregiver_alerts (
     triggered_at_utc TEXT NOT NULL,
     delivered_at_utc TEXT,
     acknowledged_at_utc TEXT
+);
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+    endpoint TEXT PRIMARY KEY,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS reminders_sent (
+    schedule_id TEXT NOT NULL,
+    slot_utc TEXT NOT NULL,
+    offset_min INTEGER NOT NULL,
+    PRIMARY KEY (schedule_id, slot_utc, offset_min)
+);
+CREATE TABLE IF NOT EXISTS device_state (
+    role TEXT PRIMARY KEY,
+    last_seen_utc TEXT NOT NULL,
+    stale_alerted INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS audit_logs (
     audit_id TEXT PRIMARY KEY,

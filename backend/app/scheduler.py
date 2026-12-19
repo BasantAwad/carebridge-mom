@@ -1,6 +1,6 @@
-"""Server-side missed-dose detector.
+"""Server-side scheduler: reminders to mom, missed-dose detector, stale-device alert.
 
-Why server-side: a PWA cannot guarantee exact local alarms when closed (see docs/DECISIONS.md ADR-002),
+Why server-side: a PWA cannot guarantee exact local alarms when closed (docs/DECISIONS.md ADR-002),
 so the server is the authority that notices a dose was never logged.
 """
 from __future__ import annotations
@@ -12,60 +12,104 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from . import push
 from .config import Settings
 from .services import create_alert, utcnow
+from .thresholds import load_thresholds
 
 log = logging.getLogger("carebridge.scheduler")
+REMINDER_WINDOW_MIN = 10  # never send a reminder more than this late (e.g. after server downtime)
 
 
-def check_missed_doses(conn: sqlite3.Connection, settings: Settings, now_utc: datetime | None = None) -> int:
-    """Mark overdue slots MISSED (once) and alert the caregiver. Returns number of new MISSED logs."""
-    now_utc = now_utc or datetime.now(timezone.utc)
+def _slots_today(conn: sqlite3.Connection, settings: Settings, now_utc: datetime):
+    """Yield (row, slot_local, slot_utc_iso, resolved) for every approved, active schedule today.
+    Never yields slots before the schedule was created/edited (no back-fill)."""
     tz = ZoneInfo(settings.timezone)
     local_now = now_utc.astimezone(tz)
-    created = 0
     rows = conn.execute(
         "SELECT s.schedule_id, s.medication_id, s.scheduled_time_local, s.days_of_week, s.grace_period_minutes, s.updated_at "
         "FROM medication_schedules s JOIN medications m ON m.medication_id=s.medication_id "
         "WHERE s.is_enabled=1 AND m.is_active=1 AND m.approval_status='APPROVED'"
     ).fetchall()
     for r in rows:
-        # ISO weekday: Monday=1..Sunday=7 (matches days_of_week column)
-        if str(local_now.isoweekday()) not in r["days_of_week"].split(","):
+        if str(local_now.isoweekday()) not in r["days_of_week"].split(","):  # ISO: Mon=1..Sun=7
             continue
         hh, mm = map(int, r["scheduled_time_local"].split(":"))
         slot_local = local_now.replace(hour=hh, minute=mm, second=0, microsecond=0)
-        deadline = slot_local + timedelta(minutes=r["grace_period_minutes"])
-        if local_now < deadline:
-            continue
-        # Never back-fill: a schedule created/edited after the slot must not produce a phantom MISSED.
         if slot_local < datetime.fromisoformat(r["updated_at"]).astimezone(tz):
             continue
         slot_utc = slot_local.astimezone(timezone.utc).isoformat(timespec="seconds")
-        exists = conn.execute(
+        resolved = conn.execute(
             "SELECT 1 FROM dose_logs WHERE schedule_id=? AND scheduled_datetime_utc=? AND status IN ('TAKEN','SKIPPED','MISSED')",
-            (r["schedule_id"], slot_utc),
-        ).fetchone()
-        if exists:
+            (r["schedule_id"], slot_utc)).fetchone() is not None
+        yield r, slot_local, slot_utc, resolved
+
+
+def check_missed_doses(conn: sqlite3.Connection, settings: Settings, now_utc: datetime | None = None) -> int:
+    """Mark overdue slots MISSED (once) and alert the caregiver. Returns number of new MISSED logs."""
+    now_utc = now_utc or datetime.now(timezone.utc)
+    local_now = now_utc.astimezone(ZoneInfo(settings.timezone))
+    created = 0
+    for r, slot_local, slot_utc, resolved in list(_slots_today(conn, settings, now_utc)):
+        if resolved or local_now < slot_local + timedelta(minutes=r["grace_period_minutes"]):
             continue
         log_id = str(uuid.uuid4())
         conn.execute(
             "INSERT INTO dose_logs(dose_log_id,schedule_id,medication_id,scheduled_datetime_utc,action_datetime_utc,"
             "status,logged_via,created_at) VALUES (?,?,?,?,?,'MISSED','AUTO_TIMEOUT',?)",
-            (log_id, r["schedule_id"], r["medication_id"], slot_utc, utcnow(), utcnow()),
-        )
+            (log_id, r["schedule_id"], r["medication_id"], slot_utc, utcnow(), utcnow()))
         conn.commit()
         create_alert(conn, settings, "MISSED_DOSE", "WARNING", log_id)
         created += 1
     return created
 
 
+def send_reminders(conn: sqlite3.Connection, settings: Settings, now_utc: datetime | None = None) -> int:
+    """Web Push reminders at the offsets from thresholds.medication.reminder_offsets_minutes (default T+0, T+15)."""
+    if not push.configured(settings):
+        return 0
+    now_utc = now_utc or datetime.now(timezone.utc)
+    local_now = now_utc.astimezone(ZoneInfo(settings.timezone))
+    offsets = load_thresholds()["medication"]["reminder_offsets_minutes"]
+    sent = 0
+    for r, slot_local, slot_utc, resolved in list(_slots_today(conn, settings, now_utc)):
+        if resolved:
+            continue
+        for off in offsets:
+            due = slot_local + timedelta(minutes=off)
+            if not (due <= local_now < due + timedelta(minutes=REMINDER_WINDOW_MIN)):
+                continue
+            cur = conn.execute("INSERT OR IGNORE INTO reminders_sent(schedule_id,slot_utc,offset_min) VALUES (?,?,?)",
+                               (r["schedule_id"], slot_utc, off))
+            conn.commit()
+            if cur.rowcount == 0:
+                continue  # already sent
+            title, body = ("ميعاد الدوا", "افتحي رعاية ماما وسجّلي الدوا") if off == 0 else ("افتكري الدوا", "لسه ما سجلتيش الدوا")
+            push.send_to_patient(conn, settings, title, body)
+            sent += 1
+    return sent
+
+
+def check_stale_device(conn: sqlite3.Connection, settings: Settings, now_utc: datetime | None = None) -> bool:
+    """Dead-man's switch: alert once if the patient's phone has not contacted the server for stale_hours."""
+    now_utc = now_utc or datetime.now(timezone.utc)
+    row = conn.execute("SELECT last_seen_utc, stale_alerted FROM device_state WHERE role='PATIENT'").fetchone()
+    if not row or row["stale_alerted"]:
+        return False
+    if now_utc - datetime.fromisoformat(row["last_seen_utc"]) < timedelta(hours=settings.stale_hours):
+        return False
+    conn.execute("UPDATE device_state SET stale_alerted=1 WHERE role='PATIENT'")
+    conn.commit()
+    create_alert(conn, settings, "DEVICE_STALE", "WARNING", None)
+    return True
+
+
 async def run_forever(conn: sqlite3.Connection, settings: Settings, interval_s: int = 60) -> None:
     while True:
         try:
-            n = check_missed_doses(conn, settings)
-            if n:
-                log.info("marked %d missed doses", n)
+            check_missed_doses(conn, settings)
+            send_reminders(conn, settings)
+            check_stale_device(conn, settings)
         except Exception:  # noqa: BLE001
             log.exception("scheduler tick failed")
         await asyncio.sleep(interval_s)

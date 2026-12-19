@@ -12,7 +12,9 @@ from pydantic import BaseModel, Field
 from .config import Settings, get_settings
 from .db import connect
 from .scheduler import run_forever
+from . import push as webpush_mod
 from .services import apply_event, utcnow
+from .summary import build_summary
 from .thresholds import load_thresholds
 
 
@@ -21,6 +23,12 @@ class Event(BaseModel):
     entity: Literal["health_measurement", "dose_log", "medication", "schedule", "sos"]
     op: Literal["UPSERT"] = "UPSERT"
     payload: dict[str, Any]
+
+
+class Sub(BaseModel):
+    endpoint: str = Field(max_length=2048)
+    p256dh: str = Field(max_length=256)
+    auth: str = Field(max_length=256)
 
 
 class SyncRequest(BaseModel):
@@ -48,6 +56,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def auth(authorization: str = Header(default="")) -> str:
         token = authorization.removeprefix("Bearer ").strip()
         if settings.patient_token and hmac.compare_digest(token, settings.patient_token):
+            conn.execute("INSERT INTO device_state(role,last_seen_utc,stale_alerted) VALUES ('PATIENT',?,0) "
+                         "ON CONFLICT(role) DO UPDATE SET last_seen_utc=excluded.last_seen_utc, stale_alerted=0", (utcnow(),))
+            conn.commit()
             return "PATIENT"
         if settings.caregiver_token and hmac.compare_digest(token, settings.caregiver_token):
             return "CAREGIVER"
@@ -61,6 +72,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/healthz")
     def healthz():
         return {"ok": True}
+
+    @app.get("/v1/me")
+    def me(role: str = Depends(auth)):
+        return {"role": role, "push_configured": webpush_mod.configured(settings),
+                "clinician_signoff": load_thresholds().get("clinician_signoff", False)}
+
+    @app.get("/v1/push/public-key")
+    def vapid_key(_: str = Depends(auth)):
+        if not webpush_mod.configured(settings):
+            raise HTTPException(503, "web push not configured")
+        return {"public_key": settings.vapid_public_key}
+
+    @app.post("/v1/push/subscribe")
+    def subscribe(s: Sub, role: str = Depends(auth)):
+        if role != "PATIENT":
+            raise HTTPException(403, "patient device only")
+        conn.execute("INSERT INTO push_subscriptions(endpoint,p256dh,auth,created_at) VALUES (?,?,?,?) "
+                     "ON CONFLICT(endpoint) DO UPDATE SET p256dh=excluded.p256dh, auth=excluded.auth",
+                     (s.endpoint, s.p256dh, s.auth, utcnow()))
+        conn.commit()
+        return {"ok": True}
+
+    @app.get("/v1/summary")
+    def summary(days: int = 30, _: str = Depends(caregiver_only)):
+        return build_summary(conn, max(1, min(days, 365)))
 
     @app.get("/v1/thresholds")
     def thresholds(_: str = Depends(auth)):
