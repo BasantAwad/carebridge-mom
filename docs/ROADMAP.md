@@ -8,24 +8,26 @@ Status legend: ✅ done in scaffold · ⬜ todo
 - ✅ Missed-dose scheduler (no back-fill) + ntfy notifier (generic payloads)
 - ✅ PWA: ar-EG RTL home (5 actions), due list with double-dose guard, BP/glucose entry, add-med (pending review), emergency, setup
 - ✅ Outbox sync, service worker shell cache, CI, Pages workflow
-- ⬜ Docker build + PWA on real devices **not yet verified**
+- ✅ End-to-end smoke in desktop Chrome (patient + caregiver flows) via `tools/e2e_smoke.py`
+- ⬜ Docker build + PWA on real iPhone/Samsung **not yet verified**
 
 ## Phase 1 — Make it usable daily (MUST precede real use)
-- ⬜ **P1-1 Web Push reminders to mom** (VAPID, `pywebpush`; subscribe in PWA; server sends at T+0 and T+15). *Accept:* test pushes arrive on an installed iPhone PWA and Android Chrome PWA; subscription stored server-side; no PHI in payload. `TODO(verify)` library API from its docs.
-- ⬜ **P1-2 Caregiver screen** (same PWA, role detected from token): pending med approvals, schedule editor (add/edit time/grace), unacknowledged alerts list + ack, thresholds viewer. *Accept:* every `/v1` caregiver endpoint reachable from UI.
-- ⬜ **P1-3 Glucose context required** (cannot save without choosing fasting/after-meal/other).
-- ⬜ **P1-4 Pull dose logs + "did I take it?" voice-free card** across devices (`/v1/dose-logs` into IndexedDB).
-- ⬜ **P1-5 Refill countdown** (decrement `current_stock` on TAKEN, alert < 5 days; add `LOW_STOCK` event path).
-- ⬜ **P1-6 Rejected-events UI** (show `rejected` store items to user/caregiver).
-- ⬜ **P1-7 Caregiver polling fallback** (visibility/online refresh of `/v1/alerts/unacknowledged`).
-- ⬜ **P1-8 Backups**: nightly SQLite `.backup` script + restore doc.
-- ⬜ **P1-9 Real icons & screenshots**.
+- ✅ **P1-1 Web Push reminders** implemented (VAPID, pywebpush API checked against the installed library, T+0/T+15, no stale reminders, no PHI) · ⬜ delivery to a real installed iPhone PWA / Android Chrome **not yet verified** — do this before relying on it
+- ✅ **P1-2 Caregiver screens** (role from token): alerts + ack, approve/reject, add medication, add schedule, sign-off warning, doctor summary · ⬜ editing/deleting an existing schedule and grace period from the UI
+- ✅ **P1-3 Glucose context required**
+- ✅ **P1-4 Pull dose logs** (last 3 days) into the guard
+- ✅ **P1-5 Refill countdown** (decrement on TAKEN, one LOW_STOCK alert, reset when stock edited)
+- ✅ **P1-6 Rejected-events** warning on patient home · ⬜ detailed list for caregiver
+- ✅ **P1-7 Polling fallback** (60 s while app is open) · note: a closed PWA cannot poll; caregiver relies on ntfy push
+- ✅ **P1-8 Backups**: `tools/backup.py` (tested) + cron/restore notes in its docstring
+- ⬜ **P1-9 Real icons & screenshots** (placeholder PNGs generated in CI)
+- ✅ **Extras added**: stale-phone alert (dead-man's switch), read-aloud via device TTS (`speechSynthesis`), tap chime + vibration, printable doctor summary, `/v1/summary` with 14-vs-14 trajectory (heuristic)
 
 ## Phase 2 — Safety depth
 - ⬜ Local drug catalog (IndexedDB/SQLite-WASM) with Arabic/English/Arabizi prefix search; data with `source`+`retrieved_on`+verified licence
 - ⬜ Interaction rules table (pharmacist-reviewed) + `interaction_warning_ar`
-- ⬜ Doctor Visit PDF (print-to-PDF CSS view first; no new deps)
-- ⬜ Analytics: 7/14/30-day charts (inline SVG), adherence heatmap, 14-vs-14 trajectory
+- ✅ Doctor summary printable view (browser print → PDF) · ⬜ polish layout with real patient data
+- ⬜ Analytics: 7/14/30-day charts (inline SVG), adherence heatmap · ✅ 14-vs-14 trajectory (API + summary)
 - ⬜ Per-patient thresholds + daily digest for WARNING level + re-measure confirmation (SAFETY §2)
 - ⬜ Audit log viewer, diagnostics screen (outbox, last sync, push status)
 

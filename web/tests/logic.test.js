@@ -29,3 +29,14 @@ test('slotToUtcIso converts Cairo local time (winter UTC+2)', () => {
   assert.equal(slotToUtcIso('08:00', new Date('2026-01-05T10:00:00Z')), '2026-01-05T06:00:00.000+00:00'.replace('.000', ''));
   assert.equal(localDateKey(new Date('2026-01-01T22:30:00Z')), '2026-01-02');
 });
+
+import { b64urlToBytes, glucoseContextValid, validTime } from '../src/util.js';
+test('util: base64url, glucose context, time validation', () => {
+  assert.deepEqual([...b64urlToBytes('AQID')], [1, 2, 3]);
+  assert.deepEqual([...b64urlToBytes('-_8')], [251, 255]);
+  assert.equal(glucoseContextValid(''), false);
+  assert.equal(glucoseContextValid('FASTING'), true);
+  assert.equal(validTime('08:00'), true);
+  assert.equal(validTime('24:00'), false);
+  assert.equal(validTime('8:00'), false);
+});

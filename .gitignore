@@ -5,3 +5,4 @@ data/
 .env
 node_modules/
 *.sqlite3*
+web/thresholds.default.json

@@ -35,10 +35,11 @@ export async function flushOutbox() {
 export async function pullDown() {
   if (!cfg.url || !cfg.token) return null;
   try {
-    const [meds, scheds] = await Promise.all(['medications', 'schedules'].map(p =>
+    const [meds, scheds, logs] = await Promise.all(['medications', 'schedules', 'dose-logs?since_utc=' + encodeURIComponent(new Date(Date.now() - 3 * 864e5).toISOString())].map(p =>
       fetch(`${cfg.url}/v1/${p}`, { headers: headers() }).then(r => r.ok ? r.json() : Promise.reject(r.status))));
     for (const m of meds) await put('medications', { ...m, id: m.medication_id });
     for (const s of scheds) await put('schedules', { ...s, id: s.schedule_id });
-    return { meds: meds.length, scheds: scheds.length };
+    for (const l of logs) await put('dose_logs', { ...l, id: l.dose_log_id }); // server MISSED/other-device logs feed the double-dose guard
+    return { meds: meds.length, scheds: scheds.length, logs: logs.length };
   } catch { return null; }
 }

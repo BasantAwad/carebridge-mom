@@ -16,6 +16,9 @@
 ## Technical `TODO(verify)`
 - [ ] Current ntfy self-hosting + iOS push (upstream) setup, from ntfy docs.
 - [ ] Current free-tier terms of any tunnel service chosen.
+- [ ] Web Push: generate keys with `tools/gen_vapid.py`, then confirm a reminder arrives on mom's installed PWA (iPhone ≥ 16.4 / Android) and that the device tolerates being asleep.
+- [ ] Is `CBM_STALE_HOURS=24` a good default? (mom may not open the app daily)
+- [ ] Arabic voice for read-aloud exists on mom's phone?
 - [ ] Docker image/compose in this repo have **not** been built or run yet (no Docker daemon during scaffolding).
 - [ ] PWA not yet tested on a real iPhone or Samsung device.
 - [ ] ntfy `Title` RFC-2047 header for Arabic: verify rendering on both phones.

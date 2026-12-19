@@ -33,14 +33,15 @@ An offline-first, elderly-friendly medication and vital-sign companion for one p
 | F3 | BP/glucose manual entry, instant offline severity feedback, implausible values rejected | ✅ |
 | F4 | Server recomputes severity; CRITICAL/WARNING → caregiver push + stored alert | ✅ |
 | F5 | Missed-dose detection after grace period, no back-fill, idempotent | ✅ |
-| F6 | Patient-added meds forced to `PENDING_CAREGIVER_REVIEW`; caregiver approve/reject | ✅ API · ⬜ UI (P1-2) |
+| F6 | Patient-added meds forced to `PENDING_CAREGIVER_REVIEW`; caregiver approve/reject | ✅ |
 | F7 | SOS: one-tap alert (CRITICAL) + `tel:` call to caregiver | ✅ |
 | F8 | Offline-first outbox, idempotent sync, rejected-event store | ✅ |
-| F9 | Reminders to mom (Web Push T+0, T+15) | ⬜ P1-1 |
-| F10 | Caregiver UI (approvals, schedules, alerts, thresholds) | ⬜ P1-2 |
-| F11 | Refill countdown, low-stock alerts | ⬜ P1-5 |
+| F9 | Reminders to mom (Web Push T+0, T+15) | ✅ implemented · ⬜ real-device verification |
+| F10 | Caregiver UI (approvals, schedules, alerts, doctor summary) | ✅ (schedule edit/delete ⬜) |
+| F11 | Refill countdown, low-stock alerts | ✅ |
 | F12 | Drug catalog + autocomplete + interaction warnings | ⬜ P2 |
-| F13 | Doctor-visit summary (printable), analytics, trajectory | ⬜ P2 |
+| F13 | Doctor-visit summary (printable) + trajectory | ✅ basic · ⬜ charts/heatmap |
+| F16 | Stale-phone (dead-man's switch) alert; read-aloud; tap chime; backups | ✅ |
 | F14 | Photo-to-schedule / photo-to-reading with HITL | ⬜ P3 |
 | F15 | Egyptian-Arabic voice Q&A, template answers | ⬜ P3 |
 
@@ -67,6 +68,9 @@ All routes except `/healthz` need `Authorization: Bearer <token>`. Roles: PATIEN
 | Method & path | Role | Purpose |
 |---|---|---|
 | `GET /healthz` | none | liveness |
+| `GET /v1/me` | any | role + push/sign-off status (also patient heartbeat) |
+| `GET /v1/push/public-key`, `POST /v1/push/subscribe` | any / patient | Web Push setup |
+| `GET /v1/summary?days=` | caregiver | adherence, BP/glucose stats, trajectory, med lists |
 | `GET /v1/thresholds` | any | active thresholds |
 | `POST /v1/sync/events` | any | batch ≤ 200 events `{event_id, entity, payload}`; entities: `health_measurement`, `dose_log`, `medication`, `schedule` (caregiver only), `sos`. Returns per-event `applied` / `duplicate` / `rejected:<reason>` |
 | `GET /v1/medications`, `GET /v1/schedules`, `GET /v1/dose-logs?since_utc=` | any | pull-down |
@@ -85,7 +89,7 @@ Implemented subset in `backend/app/db.py` (SQLite): `processed_events`, `medicat
 - **Cost:** 0 (ADR-001).
 
 ## 8. Testing & verification
-`cd backend && python -m pytest -q` (37) · `cd web && npm test` (32) · CI on every push. Golden vectors in `shared/` are the clinical contract. **Not yet verified:** Docker build, real iPhone/Samsung install, Web Push, ntfy delivery.
+`cd backend && python -m pytest -q` (44) · `cd web && npm test` (33) · CI on every push · `tools/e2e_smoke.py` (real Chrome, manual). Golden vectors in `shared/` are the clinical contract. **Not yet verified:** Docker build, real iPhone/Samsung install, Web Push delivery, ntfy delivery.
 
 ## 9. Recommendations added in v3 (beyond the brief)
 1. **Alert-fatigue controls**: per-patient thresholds, WARNING-level daily digest, "re-measure in 5 min" flow.

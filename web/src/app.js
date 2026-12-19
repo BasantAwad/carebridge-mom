@@ -1,5 +1,10 @@
 import { T } from './i18n.js';
 import { all, enqueue, uuid, writeAndQueue } from './db.js';
+import { chime, speak } from './speech.js';
+import { getMe } from './api.js';
+import { caregiverApp } from './caregiver.js';
+import { enablePush } from './push.js';
+import { glucoseContextValid } from './util.js';
 import { classifyBP, classifyGlucose } from './thresholds.js';
 import { canLogDose, slotToUtcIso, takenToday } from './guard.js';
 import { cfg, flushOutbox, pullDown } from './sync.js';
@@ -14,16 +19,21 @@ const h = (tag, props = {}, ...kids) => {
 };
 const btn = (label, onclick, cls = '') => h('button', { className: `big ${cls}`, textContent: label, onclick });
 const show = (...nodes) => root.replaceChildren(...nodes);
-const chime = () => { try { navigator.vibrate?.(30); } catch { /* ignore */ } };
+let role = localStorage.getItem('cbm_role') || 'PATIENT';
+let screen = 'home';
 
 async function loadThresholds() {
   try { thresholds = await (await fetch('./thresholds.default.json')).json(); }
   catch { thresholds = null; }
 }
 
-function home() {
+async function home() {
+  screen = 'home';
+  if (role === 'CAREGIVER') { screen = 'cg-menu'; return cg.menu(); }
+  const rejected = (await all('rejected')).length;
   show(
     h('h1', { textContent: T.appName }),
+    rejected ? h('p', { className: 'warn', textContent: T.rejectedNote }) : '',
     btn(T.dueNow, dueScreen, 'green'),
     btn(T.addMed, () => addMedScreen()),
     btn(T.logReading, readingScreen),
@@ -45,6 +55,7 @@ async function dueScreen() {
       h('p', { textContent: m.instructions_ar }),
       m.approval_status === 'PENDING_CAREGIVER_REVIEW' ? h('p', { className: 'badge', textContent: T.pendingReview }) : '',
       h('p', { className: st.taken ? 'ok' : 'warn', textContent: st.taken ? T.alreadyTaken : T.notTakenYet }),
+      h('button', { className: 'link', textContent: T.listen, onclick: () => speak(`${m.name_ar || m.name_en}. ${m.instructions_ar}. ${st.taken ? T.alreadyTaken : T.notTakenYet}`) }),
     );
     for (const s of mine) {
       const slot = slotToUtcIso(s.scheduled_time_local);
@@ -73,13 +84,14 @@ function numberField(label, id) {
 
 function readingScreen() {
   const kind = h('select', { id: 'kind' }, h('option', { value: 'BP', textContent: T.bp }), h('option', { value: 'G', textContent: T.sugar }));
-  const ctx = h('select', { id: 'ctx' }, h('option', { value: 'FASTING', textContent: T.fasting }),
+  const ctx = h('select', { id: 'ctx' }, h('option', { value: '', textContent: T.chooseContext }), h('option', { value: 'FASTING', textContent: T.fasting }),
     h('option', { value: 'AFTER_MEAL_2H', textContent: T.afterMeal }), h('option', { value: 'UNKNOWN', textContent: T.unknownCtx }));
   const msg = h('p', { className: 'msg' });
   const save = async () => {
     if (!thresholds) { msg.textContent = T.offline; return; }
     const v = id => Number(document.getElementById(id).value);
     const isBP = kind.value === 'BP';
+    if (!isBP && !glucoseContextValid(ctx.value)) { msg.textContent = T.chooseContext; return; } // SAFETY.md 2.1
     const sev = isBP ? classifyBP(v('sys'), v('dia'), thresholds) : classifyGlucose(v('glu'), ctx.value, thresholds);
     if (sev === 'INVALID') { msg.textContent = T.invalidReading; return; } // never auto-log implausible values
     await writeAndQueue('measurements', isBP
@@ -127,11 +139,26 @@ function setupScreen() {
   const phone = h('input', { value: localStorage.getItem('cbm_son_phone') || '', type: 'tel', placeholder: '+20…' });
   show(h('h1', { textContent: T.setup }), h('label', {}, T.serverUrl, url), h('label', {}, T.token, tok), h('label', {}, T.callSon, phone),
     btn(T.save, async () => { cfg.set(url.value.trim(), tok.value.trim()); localStorage.setItem('cbm_son_phone', phone.value.trim());
-      await pullDown(); home(); }, 'green'), btn(T.back, home));
+      await detectRole(); await pullDown(); home(); }, 'green'),
+    role === 'PATIENT' ? btn(T.enablePush, async () => { try { alert((await enablePush()) === 'OK' ? T.pushOk : T.pushFail); } catch { alert(T.pushFail); } }) : '',
+    btn(T.back, home));
+}
+
+const cg = caregiverApp({ show, home, setup: setupScreen });
+
+async function detectRole() {
+  try { role = (await getMe()).role; localStorage.setItem('cbm_role', role); } catch { /* offline: keep cached role */ }
 }
 
 addEventListener('online', () => { flushOutbox(); pullDown(); });
+// While the app is open: refresh data and (caregiver) the alert badge. Also acts as the patient heartbeat for the stale-device alert.
+setInterval(() => {
+  if (document.visibilityState !== 'visible') return;
+  flushOutbox(); pullDown();
+  if (role === 'CAREGIVER' && screen === 'cg-menu') cg.menu();
+}, 60000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
 await loadThresholds();
+await detectRole();
 home();
 flushOutbox(); pullDown();
