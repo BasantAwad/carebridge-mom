@@ -21,7 +21,8 @@ Keep the machine always on and set to auto-start the service after power cuts.
 
 ## 3. Make the API reachable over HTTPS for free (pick one) — ADR-005
 Because the PWA is HTTPS, the API must be HTTPS too.
-- **Tailscale Funnel/Serve** — free personal plan, gives an `https://<machine>.ts.net` URL without buying a domain. `TODO(verify)` current limits and whether Funnel is allowed on the free plan.
+- **Tailscale Funnel (recommended)** — verified 2026-12-20 against tailscale.com docs: Personal plan is free (non-commercial, up to 6 users); Funnel is available on all plans (currently beta), gives `https://<device>.<tailnet>.ts.net` with a real certificate, needs MagicDNS + HTTPS enabled in the admin console, ports 443/8443/10000 only, bandwidth limits apply (plenty for this app). Mom's phone needs **no** Tailscale app. Steps: install Tailscale on the server PC and sign in → enable MagicDNS and HTTPS certificates in the admin console → run `tailscale funnel --bg 8000` (check `tailscale funnel --help` for your version) → use the printed URL as the server URL in the app and as `CBM_CORS_ORIGINS`-compatible API origin. Funnel makes the API **public**: keep the long random tokens secret and see AI_PROGRESS.md step 14 (rate limiting).
+- **Tailscale Serve (private alternative)** — same URL but only devices logged into your tailnet can reach it; needs the Tailscale app on both phones (more battery/VPN friction for mom).
 - **Cloudflare Quick Tunnel** (`cloudflared tunnel --url http://localhost:8000`) — free, no account, but the URL changes on restart. Fine for testing only.
 - **Cloudflare Named Tunnel** — stable URL but requires a domain you own (costs money) → not free.
 Never open router ports and never expose port 8000 directly.
