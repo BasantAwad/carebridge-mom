@@ -8,7 +8,7 @@
 - [ ] Personalised thresholds for this patient (LVH, current regimen).
 
 ## For the owner
-- [ ] Which free HTTPS path to the home server: Tailscale Funnel/Serve vs Cloudflare Tunnel (ADR-005)?
+- [x] Free HTTPS path: Tailscale Funnel chosen as recommended (verified in DEPLOY_FREE.md); owner to confirm.
 - [ ] Is a PC/laptop available 24/7 at home for the server?
 - [ ] Mom's phone model/OS version (iPhone ≥ 16.4 needed for Web Push)? Caregiver Samsung model/One UI version?
 - [ ] Prescription brand names to seed (verified from the actual boxes).
