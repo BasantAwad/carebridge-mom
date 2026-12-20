@@ -1,0 +1,4 @@
+{
+  "_comment": "Curated interaction rules. SHIPS EMPTY ON PURPOSE (AGENTS.md: no invented medical data). A rule only fires if source, reviewed_by and reviewed_on are ALL non-empty. Rules are written/reviewed by a pharmacist or doctor. Tags (e.g. NSAID, ACE_INHIBITOR) are assigned to catalog drugs. Rule shape: {id, tags_a:[...], tags_b:[...], warning_ar, source, reviewed_by, reviewed_on}. A rule matches when the new drug has a tag in tags_a and an existing active drug has a tag in tags_b, or vice versa. warning_ar must be conservative ('ask the doctor or pharmacist'), never a safe/unsafe verdict.",
+  "rules": []
+}
