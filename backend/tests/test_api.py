@@ -224,3 +224,53 @@ def test_summary_adherence_and_trajectory(env):
     assert sm["trajectory"]["adherence"] == "INSUFFICIENT_DATA"
     assert client.get("/v1/summary", headers=P).status_code == 403
     assert client.get("/v1/summary", headers=C).status_code == 200
+
+
+# ---------- interaction advisory ----------
+def _rule(**kw):
+    base = {"id": "r1", "tags_a": ["NSAID"], "tags_b": ["ACE_INHIBITOR"], "warning_ar": "اسألي الدكتور أو الصيدلي",
+            "source": "fixture", "reviewed_by": "test", "reviewed_on": "2026-01-01"}
+    return {**base, **kw}
+
+
+def _add(client, eid, mid, tags=None, ing=None, hdr=C):
+    p = {"id": mid, "name_en": mid, "strength": "1", "instructions_ar": "قرص", "interaction_tags": tags or [], "generic_ingredient": ing}
+    client.post("/v1/sync/events", json=ev(eid, "medication", p), headers=hdr)
+
+
+def test_reviewed_rule_warns_and_alerts(env, monkeypatch):
+    client, app, _, sent = env
+    monkeypatch.setattr("app.interactions.load_rules", lambda: [_rule()])
+    _add(client, "evt-int-0001", "ace", ["ACE_INHIBITOR"])
+    _add(client, "evt-int-0002", "ibu", ["NSAID"], hdr=P)  # patient adds OTC
+    row = app.state.conn.execute("SELECT interaction_warning_ar FROM medications WHERE medication_id='ibu'").fetchone()
+    assert row[0] == "اسألي الدكتور أو الصيدلي"
+    assert any(x[1] == "تحذير: احتمال تداخل دوائي" for x in sent)
+
+
+def test_unreviewed_rule_is_ignored():
+    from app.interactions import load_rules
+    import json, os, tempfile
+    f = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8")
+    json.dump({"rules": [_rule(reviewed_by=""), _rule(id="r2", source=""), _rule(id="r3")]}, f); f.close()
+    os.environ["CBM_INTERACTION_RULES"] = f.name
+    try:
+        assert [r["id"] for r in load_rules()] == ["r3"]
+    finally:
+        del os.environ["CBM_INTERACTION_RULES"]
+
+
+def test_duplicate_ingredient_flagged_without_any_rules(env, monkeypatch):
+    client, app, *_ = env
+    monkeypatch.setattr("app.interactions.load_rules", lambda: [])
+    _add(client, "evt-int-0003", "a1", ing="Paracetamol")
+    _add(client, "evt-int-0004", "a2", ing="paracetamol ")
+    w = app.state.conn.execute("SELECT interaction_warning_ar FROM medications WHERE medication_id='a2'").fetchone()[0]
+    assert "المادة الفعالة" in w
+
+
+def test_shipped_rules_file_is_empty():
+    import json
+    from pathlib import Path
+    d = json.loads((Path(__file__).resolve().parents[2] / "shared" / "interaction_rules.json").read_text(encoding="utf-8"))
+    assert d["rules"] == []  # medical data must be added only by a reviewer, via an explicit commit that updates this test

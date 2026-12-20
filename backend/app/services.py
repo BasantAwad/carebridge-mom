@@ -6,7 +6,7 @@ import sqlite3
 import uuid
 from datetime import datetime, timezone
 
-from . import notifier
+from . import interactions, notifier
 from .config import Settings
 from .thresholds import load_thresholds
 from .thresholds import classify_bp, classify_glucose
@@ -22,6 +22,7 @@ ALERT_TEXT = {
     "OTC_MED_ADDED": ("دواء/فيتامين جديد", "ماما أضافت عنصرًا جديدًا ويحتاج مراجعتك"),
     "LOW_STOCK": ("دواء قارب على الانتهاء", "عنصر في أدوية ماما قارب على الانتهاء"),
     "DEVICE_STALE": ("تليفون ماما مش متصل", "تليفون ماما لم يتصل بالسيرفر منذ فترة طويلة"),
+    "INTERACTION_WARNING": ("تحذير: احتمال تداخل دوائي", "في عنصر جديد يحتاج مراجعتك قبل الموافقة"),
     "SOS_BUTTON": ("طوارئ", "ماما ضغطت زر الطوارئ"),
 }
 
@@ -155,16 +156,22 @@ def _apply_medication(conn, settings, role, p) -> str:
         return "rejected:patient_cannot_edit_existing_medication"
     conn.execute(
         "INSERT INTO medications(medication_id,name_en,name_ar,strength,instructions_ar,source_type,approval_status,"
-        "is_active,current_stock,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?) "
+        "is_active,current_stock,generic_ingredient,interaction_tags,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) "
         "ON CONFLICT(medication_id) DO UPDATE SET name_en=excluded.name_en,name_ar=excluded.name_ar,"
         "strength=excluded.strength,instructions_ar=excluded.instructions_ar,approval_status=excluded.approval_status,"
         "is_active=excluded.is_active,current_stock=excluded.current_stock,"
+        "generic_ingredient=excluded.generic_ingredient,interaction_tags=excluded.interaction_tags,"
         "low_stock_alerted=CASE WHEN excluded.current_stock<>medications.current_stock THEN 0 ELSE medications.low_stock_alerted END,"
         "updated_at=excluded.updated_at",
         (p["id"], p["name_en"], p.get("name_ar"), p["strength"], p["instructions_ar"], source, approval,
-         int(p.get("is_active", 1)), p.get("current_stock", 30), utcnow()),
+         int(p.get("is_active", 1)), p.get("current_stock", 30), p.get("generic_ingredient"),
+         json.dumps(p.get("interaction_tags") or []), utcnow()),
     )
+    warnings = interactions.check_new_medication(conn, p["id"])
+    conn.execute("UPDATE medications SET interaction_warning_ar=? WHERE medication_id=?", (" • ".join(warnings) or None, p["id"]))
     conn.commit()
+    if warnings:
+        create_alert(conn, settings, "INTERACTION_WARNING", "WARNING", p["id"])
     if role == "PATIENT":
         create_alert(conn, settings, "OTC_MED_ADDED", "INFO", p["id"])
     return "applied"

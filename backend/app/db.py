@@ -20,6 +20,9 @@ CREATE TABLE IF NOT EXISTS medications (
     is_active INTEGER NOT NULL DEFAULT 1,
     current_stock INTEGER DEFAULT 30,
     low_stock_alerted INTEGER NOT NULL DEFAULT 0,
+    generic_ingredient TEXT,
+    interaction_tags TEXT,
+    interaction_warning_ar TEXT,
     updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS medication_schedules (
