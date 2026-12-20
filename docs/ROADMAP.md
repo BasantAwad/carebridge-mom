@@ -13,7 +13,7 @@ Status legend: ✅ done in scaffold · ⬜ todo
 
 ## Phase 1 — Make it usable daily (MUST precede real use)
 - ✅ **P1-1 Web Push reminders** implemented (VAPID, pywebpush API checked against the installed library, T+0/T+15, no stale reminders, no PHI) · ⬜ delivery to a real installed iPhone PWA / Android Chrome **not yet verified** — do this before relying on it
-- ✅ **P1-2 Caregiver screens** (role from token): alerts + ack, approve/reject, add medication, add schedule, sign-off warning, doctor summary · ⬜ editing/deleting an existing schedule and grace period from the UI
+- ✅ **P1-2 Caregiver screens** (role from token): alerts + ack, approve/reject, add medication, add schedule, sign-off warning, doctor summary · ✅ enable/disable schedule · ⬜ edit time/grace/days
 - ✅ **P1-3 Glucose context required**
 - ✅ **P1-4 Pull dose logs** (last 3 days) into the guard
 - ✅ **P1-5 Refill countdown** (decrement on TAKEN, one LOW_STOCK alert, reset when stock edited)
@@ -24,8 +24,8 @@ Status legend: ✅ done in scaffold · ⬜ todo
 - ✅ **Extras added**: stale-phone alert (dead-man's switch), read-aloud via device TTS (`speechSynthesis`), tap chime + vibration, printable doctor summary, `/v1/summary` with 14-vs-14 trajectory (heuristic)
 
 ## Phase 2 — Safety depth
-- ⬜ Local drug catalog (IndexedDB/SQLite-WASM) with Arabic/English/Arabizi prefix search; data with `source`+`retrieved_on`+verified licence
-- ⬜ Interaction rules table (pharmacist-reviewed) + `interaction_warning_ar`
+- ✅ Catalog **search engine** (Arabic/English, normalised, ranked) + add-med suggestions · ⬜ Arabizi · ⬜ real catalog data (`shared/drug_catalog.seed.json` ships empty; needs `source`+`retrieved_on`+verified licence)
+- ✅ Interaction **engine** (only reviewed rules fire; duplicate-ingredient check; INTERACTION_WARNING alert) · ⬜ real rules (`shared/interaction_rules.json` ships empty; pharmacist must fill)
 - ✅ Doctor summary printable view (browser print → PDF) · ⬜ polish layout with real patient data
 - ⬜ Analytics: 7/14/30-day charts (inline SVG), adherence heatmap · ✅ 14-vs-14 trajectory (API + summary)
 - ⬜ Per-patient thresholds + daily digest for WARNING level + re-measure confirmation (SAFETY §2)

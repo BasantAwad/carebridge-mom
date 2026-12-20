@@ -1,0 +1,4 @@
+{
+  "_comment": "Drug catalog seed. SHIPS EMPTY ON PURPOSE (AGENTS.md: no invented drug data). Each item: {id, brand_en, brand_ar, generic, category (PRESCRIPTION_DRUG|OTC_MEDICATION|VITAMIN_SUPPLEMENT|HERBAL), strengths:[...], form, tags:[...], source, retrieved_on}. Fill ONLY from the patient's real boxes/leaflets or a dataset whose licence has been verified; every item needs source + retrieved_on.",
+  "items": []
+}

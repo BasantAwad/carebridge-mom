@@ -38,7 +38,11 @@ export function caregiverApp({ show, home, setup }) {
         const time = h('input', { type: 'time', value: '08:00' });
         const card = h('div', { className: 'card' }, h('h2', { textContent: `${m.name_ar || m.name_en} — ${m.strength}` }),
           h('p', { textContent: `${m.instructions_ar} · ${T.stock}: ${m.current_stock ?? '-'}` }),
-          h('p', { textContent: mine.map(s => s.scheduled_time_local).join(' • ') || '—' }));
+          ...mine.map(s => h('div', { className: 'row' }, h('span', { className: 'time', textContent: `${s.scheduled_time_local}${s.is_enabled ? '' : ` (${T.disabledLabel})`}` }),
+            btn(s.is_enabled ? T.disable : T.enable, async () => {
+              await postEvent('schedule', { id: s.schedule_id, medication_id: s.medication_id, scheduled_time_local: s.scheduled_time_local,
+                days_of_week: s.days_of_week, grace_period_minutes: s.grace_period_minutes, is_enabled: s.is_enabled ? 0 : 1 }); meds();
+            }, 'small'))));
         if (m.approval_status === 'PENDING_CAREGIVER_REVIEW') {
           card.append(h('p', { className: 'badge', textContent: T.pendingReview }), h('div', { className: 'row' },
             btn(T.approve, async () => { await api(`/v1/medications/${m.medication_id}/review?decision=APPROVED`, { method: 'POST' }); meds(); }, 'green small'),
