@@ -39,7 +39,7 @@ An offline-first, elderly-friendly medication and vital-sign companion for one p
 | F9 | Reminders to mom (Web Push T+0, T+15) | ✅ implemented · ⬜ real-device verification |
 | F10 | Caregiver UI (approvals, schedules, alerts, doctor summary) | ✅ (schedule edit/delete ⬜) |
 | F11 | Refill countdown, low-stock alerts | ✅ |
-| F12 | Drug catalog + autocomplete + interaction warnings | ⬜ P2 |
+| F12 | Drug catalog + autocomplete + interaction warnings | ✅ engines · ⬜ real data (ships empty by design) |
 | F13 | Doctor-visit summary (printable) + trajectory | ✅ basic · ⬜ charts/heatmap |
 | F16 | Stale-phone (dead-man's switch) alert; read-aloud; tap chime; backups | ✅ |
 | F14 | Photo-to-schedule / photo-to-reading with HITL | ⬜ P3 |
@@ -89,7 +89,7 @@ Implemented subset in `backend/app/db.py` (SQLite): `processed_events`, `medicat
 - **Cost:** 0 (ADR-001).
 
 ## 8. Testing & verification
-`cd backend && python -m pytest -q` (44) · `cd web && npm test` (33) · CI on every push · `tools/e2e_smoke.py` (real Chrome, manual). Golden vectors in `shared/` are the clinical contract. **Not yet verified:** Docker build, real iPhone/Samsung install, Web Push delivery, ntfy delivery.
+`cd backend && python -m pytest -q` (48) · `cd web && npm test` (36) · CI on every push · `tools/e2e_smoke.py` (real Chrome, manual). Golden vectors in `shared/` are the clinical contract. **Not yet verified:** Docker build, real iPhone/Samsung install, Web Push delivery, ntfy delivery.
 
 ## 9. Recommendations added in v3 (beyond the brief)
 1. **Alert-fatigue controls**: per-patient thresholds, WARNING-level daily digest, "re-measure in 5 min" flow.

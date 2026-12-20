@@ -31,5 +31,6 @@ export const T = {
   adherence: 'الالتزام بالدوا', avgBP: 'متوسط الضغط', avgSugar: 'متوسط السكر', prescribed: 'أدوية بروشتة الدكتور',
   otc: 'فيتامينات وأدوية أضافتها ماما', discontinued: 'أدوية متوقفة', last30: 'آخر 30 يوم', trend: 'الاتجاه',
   IMPROVING: 'بيتحسن', STABLE: 'ثابت', WORSENING: 'بيسوء', INSUFFICIENT_DATA: 'بيانات غير كافية', time: 'الميعاد (24 ساعة)',
+  disable: 'إيقاف', enable: 'تشغيل', disabledLabel: 'موقوف',
   setup: 'الإعدادات', serverUrl: 'عنوان السيرفر', token: 'رمز الدخول', comingSoon: 'قريبًا',
 };

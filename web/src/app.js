@@ -5,6 +5,7 @@ import { getMe } from './api.js';
 import { caregiverApp } from './caregiver.js';
 import { enablePush } from './push.js';
 import { glucoseContextValid } from './util.js';
+import { searchCatalog } from './catalog.js';
 import { classifyBP, classifyGlucose } from './thresholds.js';
 import { canLogDose, slotToUtcIso, takenToday } from './guard.js';
 import { cfg, flushOutbox, pullDown } from './sync.js';
@@ -109,20 +110,37 @@ function readingScreen() {
   show(h('h1', { textContent: T.logReading }), kind, bpBox, gBox, btn(T.save, save, 'green'), msg, btn(T.back, home));
 }
 
-function addMedScreen() {
-  // BASELINE: free-text only. Catalog autocomplete + interaction check = Phase 2 (docs/ROADMAP.md).
-  const name = h('input', { id: 'mname', placeholder: 'اسم الدوا / الفيتامين' });
+let catalogItems;
+async function loadCatalog() {
+  if (catalogItems) return catalogItems;
+  try { catalogItems = (await (await fetch('./drug_catalog.json')).json()).items || []; } catch { catalogItems = []; }
+  return catalogItems;
+}
+
+async function addMedScreen() {
+  // Catalog suggestions appear only if drug_catalog.json has verified items (ships empty). Free text always works.
+  const items = await loadCatalog();
+  let chosen = null;
+  const name = h('input', { id: 'mname', placeholder: 'اسم الدوا / الفيتامين', autocomplete: 'off' });
   const strength = h('input', { id: 'mstr', placeholder: 'التركيز (مثال: 5000 IU)' });
   const how = h('input', { id: 'mhow', placeholder: 'طريقة الاستخدام' });
+  const sugg = h('div', { className: 'sugg' });
+  name.oninput = () => {
+    chosen = null;
+    sugg.replaceChildren(...searchCatalog(items, name.value).map(it => btn(`${it.brand_ar || it.brand_en} — ${it.generic}`, () => {
+      chosen = it; name.value = it.brand_ar || it.brand_en; strength.value = (it.strengths || [])[0] || strength.value; sugg.replaceChildren();
+    }, 'small')));
+  };
   const save = async () => {
     if (!name.value.trim() || !strength.value.trim()) return;
     const id = uuid();
-    await writeAndQueue('medications', { id, medication_id: id, name_en: name.value.trim(), name_ar: name.value.trim(),
+    await writeAndQueue('medications', { id, medication_id: id, name_en: chosen?.brand_en || name.value.trim(), name_ar: name.value.trim(),
       strength: strength.value.trim(), instructions_ar: how.value.trim() || '—', is_active: 1,
+      generic_ingredient: chosen?.generic || null, interaction_tags: chosen?.tags || [],
       approval_status: 'PENDING_CAREGIVER_REVIEW', source_type: 'OTC_SELF_ADDED' }, 'medication');
     flushOutbox(); home();
   };
-  show(h('h1', { textContent: T.addMed }), name, strength, how, btn(T.save, save, 'green'), btn(T.back, home));
+  show(h('h1', { textContent: T.addMed }), name, sugg, strength, how, btn(T.save, save, 'green'), btn(T.back, home));
 }
 
 function emergencyScreen() {

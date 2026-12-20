@@ -40,3 +40,25 @@ test('util: base64url, glucose context, time validation', () => {
   assert.equal(validTime('24:00'), false);
   assert.equal(validTime('8:00'), false);
 });
+
+import { normalize, searchCatalog } from '../src/catalog.js';
+// SYNTHETIC fixtures only (not real drugs).
+const FIX = [
+  { id: '1', brand_en: 'Alphazol', brand_ar: 'ألفازول', generic: 'testsubstance one' },
+  { id: '2', brand_en: 'Betamex Forte', brand_ar: 'بيتامكس', generic: 'testsubstance two' },
+  { id: '3', brand_en: 'Gammaril', brand_ar: 'جامّاريل', generic: 'alphazol-like' },
+];
+test('catalog: normalize Arabic variants', () => {
+  assert.equal(normalize('ألفازُول'), normalize('الفازول'));
+  assert.equal(normalize('  Alpha   ZOL '), 'alpha zol');
+});
+test('catalog: ranking prefix > word prefix > generic > substring; min 2 chars', () => {
+  assert.deepEqual(searchCatalog(FIX, 'alp').map(x => x.id), ['1', '3']);
+  assert.deepEqual(searchCatalog(FIX, 'forte').map(x => x.id), ['2']);
+  assert.deepEqual(searchCatalog(FIX, 'الفاز').map(x => x.id), ['1']);
+  assert.deepEqual(searchCatalog(FIX, 'a'), []);
+  assert.deepEqual(searchCatalog(FIX, 'zzz'), []);
+});
+test('shipped catalog is empty (medical data only via reviewed commit)', () => {
+  assert.deepEqual(read('../../shared/drug_catalog.seed.json').items, []);
+});

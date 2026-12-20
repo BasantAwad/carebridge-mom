@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install pillow && python tools/make_icons.py web/icons
-      - run: cp shared/thresholds.default.json web/thresholds.default.json
+      - run: cp shared/thresholds.default.json web/thresholds.default.json && cp shared/drug_catalog.seed.json web/drug_catalog.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: web }

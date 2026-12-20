@@ -20,3 +20,4 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 table { width:100%; border-collapse:collapse; } td { border:2px solid #222; padding:8px; }
 .small-note { font-size:16px; color:#444; }
 @media print { button, .link, a.big { display:none !important; } body { font-size: 14pt; } }
+.sugg { display:flex; flex-direction:column; gap:8px; }

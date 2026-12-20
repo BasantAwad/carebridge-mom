@@ -1,0 +1,92 @@
+# AI_PROGRESS.md — handoff log for the next AI / developer
+
+Read `AGENTS.md` first (binding rules). This file is the narrative: what was built, why, what was *actually verified*, what is still unproven, and exactly what to do next. Update it at the end of every work session (append a dated entry at the bottom; keep sections 1–5 current).
+
+_Last updated: 2026-12-20 by Claude Sonnet 5.5 (session 01YBkPqUM7DbGJsAFbreZxVn)._
+
+---
+
+## 1. Where the project stands (one paragraph)
+A working, tested baseline of a free, open-source, offline-first Egyptian-Arabic medication/vitals companion exists: a vanilla-JS **PWA** (patient + caregiver modes), a **FastAPI + SQLite** backend, shared clinical thresholds with golden test vectors, server-side missed-dose detection, ntfy caregiver push, Web Push reminders for the patient, refill and stale-phone alerts, a printable doctor summary, backups, CI and a GitHub Pages deploy. **Tests: 48 backend + 36 web, all passing. A real-Chrome end-to-end smoke (`tools/e2e_smoke.py`) passes.** What has *never* been run: Docker, anything on a real iPhone/Samsung, real Web Push delivery, real ntfy delivery, the Pages workflow. Do not assume those work.
+
+## 2. Key decisions and the reasoning behind them
+1. **PWA, not native APK/IPA (ADR-002).** The owner needs iPhone + Samsung compatibility at zero cost. Free iOS sideloading expires every 7 days; Android-only APKs leave iPhone out. A PWA is the only option that is free, cross-platform and needs no app store. *Cost accepted:* no exact local alarms, no Do-Not-Disturb bypass. *Mitigation:* the **server** owns the clock (missed-dose detection, reminders), the patient app shows a due list, and the caregiver gets ntfy pushes.
+2. **The server never trusts the client's severity.** Phone classifies offline for instant feedback; server recomputes from the same JSON and ignores what the client claimed (tested with a "lying client").
+3. **One clinical source of truth:** `shared/thresholds.default.json` + `shared/threshold_vectors.json`, consumed by Python and JS and tested in both. An AI "fixing" a test by editing a vector is explicitly forbidden in `AGENTS.md`.
+4. **No AI in the safety path.** Alert text is hard-coded Arabic (`services.py::ALERT_TEXT`, `i18n.js`). Phase 3 AI is optional, fenced, and eval-gated. The original SRAD's claims about Qwen2.5-VL/Whisper quality on Egyptian Arabic were **unverified**, so they are treated as hypotheses.
+5. **No invented medical data.** The drug catalog (`shared/drug_catalog.seed.json`) and interaction rules (`shared/interaction_rules.json`) ship **empty on purpose**, with tests asserting that. The engines exist and are tested with synthetic fixtures; real data must come from the patient's actual boxes or a licence-verified dataset, with `source`/`reviewed_by`. Only *reviewed* rules ever fire. A duplicate-active-ingredient check works without any rules.
+6. **Privacy:** push payloads (ntfy and Web Push) contain no readings and no drug names. Data lives on the family phones + owner's server; GitHub Pages hosts code only.
+7. **Vanilla JS, no build, minimal deps** — fewer places for an AI to hallucinate APIs, nothing to break, trivial to host.
+8. **No back-fill rule in the scheduler:** a schedule created/edited after its slot never produces a phantom MISSED or a late reminder (tested).
+9. **SQLite single-household** instead of PostgreSQL; two bearer tokens (constant-time compare). Adequate for the threat model (private family), not for multi-tenant use.
+
+## 3. Things I found wrong or risky in the original SRAD (v2.2)
+- Android-only/ADB plan contradicted the "iPhone compatible" requirement.
+- On-device exact alarms / DND-bypass are impossible in a PWA (documented trade-off).
+- Thresholds are clinical defaults with **no physician sign-off** (`clinician_signoff: false`). Concerns logged in `docs/SAFETY.md` §2: unknown-context glucose rule, DIA < 60 alone as CRITICAL (alert-fatigue / false alarms in the elderly), single-reading escalation, daily WARNING_HIGH noise.
+- "Hypoglycemia sugar-intake prompt" is clinical advice → not implemented until a doctor approves the exact Arabic text.
+- OpenFDA/RxNorm/web search are not trustworthy sources for Egyptian-market interactions → replaced by curated, reviewed rules.
+- Piper/Whisper/Qwen quality claims, "WCAG AAA compliant" and "sub-50 ms FTS5" were asserted, not measured.
+
+## 4. Bugs caught during the build (so you don't reintroduce them)
+- Pydantic model declared *inside* `create_app` with `from __future__ import annotations` made FastAPI treat the body as a query param (422). Keep request models at module level.
+- A schedule referencing an unknown medication raised an FK error (500). It must return `rejected:unknown_medication`.
+- `node --test tests/` (directory form) fails on Node 22; use `node --test tests/*.test.js`.
+- ntfy `Title` header with Arabic must be RFC-2047 encoded (HTTP headers are latin-1). **Still unverified on real phones.**
+- Backup filenames collided within one second → add microseconds.
+- `docker build` context must be the repo root so `shared/` is copied (`CBM_SHARED_DIR`).
+
+## 5. Verification status (be honest — update this table)
+| Area | Status |
+|---|---|
+| Threshold classification, both languages, 29 golden vectors | ✅ automated |
+| Sync idempotency, auth/roles, forced PENDING for patient meds, double-dose slot lock | ✅ automated |
+| Missed-dose, reminders (T+0/T+15, no stale, no back-fill), stale-phone, refill alert, summary/trajectory, backup, interaction advisory | ✅ automated |
+| Patient + caregiver UI flows in desktop Chrome against the real server | ✅ manual smoke (`tools/e2e_smoke.py`) |
+| Dockerfile / docker-compose | ❌ never built |
+| GitHub Pages workflow, icon generation | ❌ never run (3× 404 on icons locally is expected) |
+| PWA install + offline on real iPhone (≥16.4) and Android/Samsung | ❌ not tested |
+| Web Push delivery to an installed PWA (needs `tools/gen_vapid.py` keys, HTTPS) | ❌ not tested |
+| ntfy delivery + Arabic title + Samsung battery/DND behaviour | ❌ not tested |
+| Free HTTPS tunnel from phones to home server | ❌ not chosen/tested |
+| Physician review of thresholds and Arabic wording | ❌ not done |
+| Accessibility (contrast, 64 px targets, screen reader) | ❌ not measured |
+
+## 6. Next steps, in priority order
+**A. Make it safe to use (blockers before real use)**
+1. Owner chooses the free HTTPS route (Tailscale Funnel/Serve vs Cloudflare Quick/Named tunnel — verify current free terms), brings up Docker (or plain uvicorn), runs the first-run checklist in `docs/DEPLOY_FREE.md`. Fix whatever breaks and record it in `OPEN_QUESTIONS.md`.
+2. Enable GitHub Pages (Settings → Pages → GitHub Actions); confirm the workflow passes and the site loads.
+3. Install the PWA on a real iPhone and a Samsung; verify offline logging + sync; verify Web Push (`gen_vapid.py` → `.env` → "تفعيل تذكيرات الدوا").
+4. Set up ntfy (self-hosted) on the caregiver phone; verify the Arabic title and urgent priority; apply Samsung battery settings.
+5. **Take `docs/SAFETY.md` to the physician**; resolve the §2 questions; then update `thresholds.default.json` + vectors together (same commit, with the doctor's name/date in the commit message) and set `clinician_signoff: true`.
+6. Seed the real medication list **manually as caregiver** from the actual boxes (don't wait for the catalog).
+
+**B. Finish Phase 1/2 gaps (small, well-scoped, testable)**
+7. Per-schedule edit of time/grace/days in the caregiver UI (currently add + enable/disable only).
+8. Caregiver view of the `rejected` events (currently only a patient-side warning).
+9. Required glucose context is enforced; also add a "re-measure in 5 min?" confirmation before sending a CRITICAL (SAFETY §2.5).
+10. Per-patient thresholds + daily digest for WARNING level (alert fatigue).
+11. Second-caregiver escalation if a CRITICAL alert is not acknowledged in N minutes (second ntfy topic).
+12. Charts (inline SVG) + adherence heatmap; polish the print layout with real data; real icons + screenshots.
+13. Arabizi / phonetic search for the catalog (deliberately *not* guessed yet); fill `drug_catalog.seed.json` from verified sources (`source`+`retrieved_on`) and have a pharmacist fill `interaction_rules.json` (then update the "ships empty" tests in the same reviewed commit).
+14. Encrypt the backup/disk; consider rotating tokens; add rate limiting on the API (free, e.g. a tiny in-process limiter) if exposed publicly.
+
+**C. Optional AI (Phase 3) — only after an eval set exists (ROADMAP P3-0)**
+15. Collect ≥30 real photos (prescriptions, Omron M2 LCD, GLM-74 LCD) + ≥30 Egyptian-Arabic voice clips with ground truth; set pass bars *first*.
+16. Vision → HITL confirm screen (compare Qwen2.5-VL via Ollama vs PaddleOCR). Voice → faster-whisper → regex/closed-set intent router → **template** replies from DB → Piper/device TTS. LLM only classifies intent into a closed tool set; it never writes clinical text.
+
+**D. Only if PWA limits hurt:** Capacitor Android wrapper (USB APK, exact alarms) for mom's phone if she uses Android.
+
+## 7. How to work on this repo (for the next AI)
+1. Read `AGENTS.md`, then `docs/DECISIONS.md`, `docs/SAFETY.md`, `docs/ROADMAP.md`, `docs/OPEN_QUESTIONS.md`.
+2. Pick **one** roadmap item; write tests first; keep the diff small.
+3. Run `cd backend && pip install -r requirements-dev.txt && python -m pytest -q` and `cd web && npm test`. For UI changes also run `tools/e2e_smoke.py` (see its docstring for setup).
+4. Update the verification table in §5 and append to §8 below. Never write "works" for something you didn't run.
+5. Unsure about a drug, dose, API or limit? Write `TODO(verify)` + an entry in `OPEN_QUESTIONS.md`. Do not guess.
+
+### Handy copy-paste prompt for another AI
+> You are working in the `carebridge-mom` repo. Read `AGENTS.md` and `AI_PROGRESS.md` completely before doing anything. Implement ONLY roadmap item `<ID>` from `docs/ROADMAP.md`. Follow the work protocol in AGENTS.md §4: tests first, run both test suites, update docs, and finish with `Changed / Verified / Not verified / Open questions`. Do not invent medical data, thresholds, APIs or version numbers; if unsure, add `TODO(verify)` and stop that sub-task.
+
+## 8. Session log
+- **2026-12-19** — Repo created by owner; baseline scaffold: shared thresholds + vectors, FastAPI backend (sync, alerts, scheduler, ntfy), PWA, docs, CI/Pages, Docker (unbuilt). Added Phase 1: Web Push reminders, caregiver UI, refill/stale alerts, summary API, backup tool, glucose-context requirement, read-aloud, printable doctor summary, e2e smoke.
+- **2026-12-20** — Added reviewed-only interaction advisory + duplicate-ingredient check (empty rules file), catalog search engine (empty seed, synthetic test fixtures), caregiver schedule enable/disable, this file. Note: the GitHub integration in the first session could not create repos (403), so the owner created `BasantAwad/carebridge-mom` and it was attached; pushes work.
