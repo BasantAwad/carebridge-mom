@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 MIN_READINGS = 3
 BP_DELTA = 5.0       # mmHg change in mean systolic between 14-day windows
@@ -32,6 +33,22 @@ def _glucose(conn, start: str, end: str):
         r = conn.execute(f"SELECT COUNT(*) n, AVG(primary_value) a, MAX(primary_value) mx, MIN(primary_value) mn FROM health_measurements "
                          f"WHERE metric_type='BLOOD_GLUCOSE' AND {cond} AND measured_at_utc>=? AND measured_at_utc<?", (start, end)).fetchone()
         out[key] = {"count": r["n"], "avg": round(r["a"], 1) if r["n"] else None, "max": r["mx"], "min": r["mn"]}
+    return out
+
+
+def _part_of_day(hour: int) -> str:
+    return "morning" if 5 <= hour < 12 else "afternoon" if 12 <= hour < 17 else "evening" if 17 <= hour < 22 else "night"
+
+
+def adherence_by_part_of_day(conn, start: str, end: str, tz: str = "Africa/Cairo") -> dict:
+    out = {p: {"taken": 0, "not_taken": 0, "pct": None} for p in ("morning", "afternoon", "evening", "night")}
+    for r in conn.execute("SELECT scheduled_datetime_utc d, status FROM dose_logs WHERE scheduled_datetime_utc>=? AND scheduled_datetime_utc<? "
+                          "AND status IN ('TAKEN','SKIPPED','MISSED')", (start, end)):
+        part = _part_of_day(datetime.fromisoformat(r["d"]).astimezone(ZoneInfo(tz)).hour)
+        out[part]["taken" if r["status"] == "TAKEN" else "not_taken"] += 1
+    for v in out.values():
+        n = v["taken"] + v["not_taken"]
+        v["pct"] = round(100 * v["taken"] / n, 1) if n else None
     return out
 
 
@@ -64,7 +81,7 @@ def build_summary(conn: sqlite3.Connection, days: int = 30, now: datetime | None
         "FROM medications ORDER BY source_type,name_en")]
     return {
         "days": days, "generated_at_utc": end,
-        "adherence": _adherence(conn, start, end), "blood_pressure": _bp(conn, start, end),
+        "adherence": _adherence(conn, start, end), "adherence_by_part_of_day": adherence_by_part_of_day(conn, start, end), "blood_pressure": _bp(conn, start, end),
         "glucose": _glucose(conn, start, end), "trajectory": trajectory(conn, now),
         "medications": {"prescribed": [m for m in meds if m["source_type"] != "OTC_SELF_ADDED" and m["is_active"]],
                         "otc_self_added": [m for m in meds if m["source_type"] == "OTC_SELF_ADDED" and m["is_active"]],

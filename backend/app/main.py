@@ -5,7 +5,10 @@ import hmac
 from contextlib import asynccontextmanager
 from typing import Any, Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from collections import defaultdict, deque
+from time import monotonic
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -41,6 +44,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        load_thresholds()  # fail fast on a malformed/nonsensical thresholds file
         if not settings.patient_token or not settings.caregiver_token:
             raise RuntimeError("CBM_PATIENT_TOKEN and CBM_CAREGIVER_TOKEN must be set (see .env.example)")
         task = asyncio.create_task(run_forever(conn, settings)) if settings.scheduler_enabled else None
@@ -53,7 +57,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins,
                            allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type"])
 
-    def auth(authorization: str = Header(default="")) -> str:
+    hits: dict[str, deque] = defaultdict(deque)   # per-client request times
+    fails: dict[str, deque] = defaultdict(deque)  # per-client failed-auth times
+    app_state_limits = {"hits": hits, "fails": fails}
+
+    def _over(q: deque, limit: int, window: float) -> bool:
+        now = monotonic()
+        while q and now - q[0] > window:
+            q.popleft()
+        return len(q) >= limit
+
+    def auth(request: Request, authorization: str = Header(default="")) -> str:
+        fwd = request.headers.get("x-forwarded-for", "")
+        client = fwd.split(",")[0].strip() or (request.client.host if request.client else "?")
+        if _over(fails[client], settings.rate_limit_failures, 300) or _over(hits[client], settings.rate_limit_per_minute, 60):
+            raise HTTPException(status_code=429, detail="too many requests")
+        hits[client].append(monotonic())
         token = authorization.removeprefix("Bearer ").strip()
         if settings.patient_token and hmac.compare_digest(token, settings.patient_token):
             conn.execute("INSERT INTO device_state(role,last_seen_utc,stale_alerted) VALUES ('PATIENT',?,0) "
@@ -62,6 +81,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return "PATIENT"
         if settings.caregiver_token and hmac.compare_digest(token, settings.caregiver_token):
             return "CAREGIVER"
+        fails[client].append(monotonic())
         raise HTTPException(status_code=401, detail="unauthorized")
 
     def caregiver_only(role: str = Depends(auth)) -> str:
@@ -150,6 +170,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"ok": True}
 
     app.state.conn = conn
+    app.state.limits = app_state_limits
     return app
 
 

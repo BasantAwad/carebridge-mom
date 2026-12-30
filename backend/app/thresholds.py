@@ -12,10 +12,49 @@ from pathlib import Path
 SHARED = Path(os.getenv("CBM_SHARED_DIR") or Path(__file__).resolve().parents[2] / "shared")
 
 
-@lru_cache(maxsize=1)
+def validate_thresholds(t: dict) -> None:
+    """Refuse nonsensical thresholds (e.g. a typo making warning > critical). Raises ValueError."""
+    def num(d, *keys):
+        for k in keys:
+            d = d[k]
+        if isinstance(d, bool) or not isinstance(d, (int, float)):
+            raise ValueError(f"threshold {'.'.join(keys)} must be a number")
+        return d
+    try:
+        bp = ("blood_pressure",)
+        if not (num(t, *bp, "valid_range", "systolic_min") < num(t, *bp, "critical_low", "systolic_lt")
+                < num(t, *bp, "warning_high", "systolic_gte") < num(t, *bp, "critical_high", "systolic_gte")
+                < num(t, *bp, "valid_range", "systolic_max")):
+            raise ValueError("systolic thresholds must satisfy min < critical_low < warning_high < critical_high < max")
+        if not (num(t, *bp, "valid_range", "diastolic_min") < num(t, *bp, "critical_low", "diastolic_lt")
+                < num(t, *bp, "warning_high", "diastolic_gte") < num(t, *bp, "critical_high", "diastolic_gte")
+                < num(t, *bp, "valid_range", "diastolic_max")):
+            raise ValueError("diastolic thresholds must satisfy min < critical_low < warning_high < critical_high < max")
+        g = ("glucose_mgdl",)
+        if not (num(t, *g, "valid_range", "min") < num(t, *g, "critical_low_lt") < num(t, *g, "fasting", "warning_high_gt")
+                < num(t, *g, "fasting", "critical_high_gt") <= num(t, *g, "critical_high_any_time_gt") < num(t, *g, "valid_range", "max")):
+            raise ValueError("glucose thresholds must be ordered: min < critical_low < fasting warning < fasting critical <= any-time critical < max")
+        if not (num(t, *g, "postprandial_2h", "warning_high_gt") < num(t, *g, "critical_high_any_time_gt")):
+            raise ValueError("postprandial warning must be below the any-time critical threshold")
+        num(t, *g, "unknown_context_warning_high_gt")
+        for k in ("grace_period_minutes", "low_stock_days"):
+            num(t, "medication", k)
+        if not all(isinstance(x, (int, float)) for x in t["medication"]["reminder_offsets_minutes"]):
+            raise ValueError("reminder_offsets_minutes must be numbers")
+    except (KeyError, TypeError) as e:
+        raise ValueError(f"thresholds file is missing or malformed: {e}") from e
+
+
+@lru_cache(maxsize=4)
+def _load(path: str) -> dict:
+    t = json.loads(Path(path).read_text(encoding="utf-8"))
+    validate_thresholds(t)
+    return t
+
+
 def load_thresholds(path: str | None = None) -> dict:
-    p = Path(path) if path else SHARED / "thresholds.default.json"
-    return json.loads(p.read_text(encoding="utf-8"))
+    """Default file, or the physician-approved per-patient file named by CBM_THRESHOLDS_PATH."""
+    return _load(str(path or os.getenv("CBM_THRESHOLDS_PATH") or SHARED / "thresholds.default.json"))
 
 
 def classify_bp(sys_: float, dia: float, t: dict | None = None) -> str:

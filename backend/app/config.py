@@ -23,6 +23,12 @@ class Settings:
     vapid_private_key: str = field(default_factory=lambda: os.getenv("CBM_VAPID_PRIVATE_KEY", ""))
     vapid_subject: str = field(default_factory=lambda: os.getenv("CBM_VAPID_SUBJECT", ""))
     stale_hours: float = field(default_factory=lambda: float(os.getenv("CBM_STALE_HOURS", "24")))
+    warning_mode: str = field(default_factory=lambda: os.getenv("CBM_WARNING_MODE", "immediate"))  # immediate | digest
+    digest_hour: int = field(default_factory=lambda: int(os.getenv("CBM_DIGEST_HOUR", "20")))
+    ntfy_escalation_topic: str = field(default_factory=lambda: os.getenv("CBM_NTFY_ESCALATION_TOPIC", ""))
+    escalate_minutes: int = field(default_factory=lambda: int(os.getenv("CBM_ESCALATE_MINUTES", "15")))
+    rate_limit_failures: int = field(default_factory=lambda: int(os.getenv("CBM_RATE_FAILURES", "10")))
+    rate_limit_per_minute: int = field(default_factory=lambda: int(os.getenv("CBM_RATE_PER_MIN", "300")))
     scheduler_enabled: bool = field(default_factory=lambda: os.getenv("CBM_SCHEDULER", "1") == "1")
 
 

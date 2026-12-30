@@ -68,7 +68,12 @@ CREATE TABLE IF NOT EXISTS caregiver_alerts (
     body_ar TEXT NOT NULL,
     triggered_at_utc TEXT NOT NULL,
     delivered_at_utc TEXT,
-    acknowledged_at_utc TEXT
+    acknowledged_at_utc TEXT,
+    escalated_at_utc TEXT
+);
+CREATE TABLE IF NOT EXISTS kv (
+    k TEXT PRIMARY KEY,
+    v TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS push_subscriptions (
     endpoint TEXT PRIMARY KEY,

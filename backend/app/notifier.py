@@ -16,13 +16,14 @@ log = logging.getLogger("carebridge.notifier")
 PRIORITY = {"INFO": "3", "WARNING": "4", "CRITICAL": "5"}
 
 
-def send_caregiver(settings: Settings, severity: str, title: str, body: str) -> bool:
+def send_caregiver(settings: Settings, severity: str, title: str, body: str, topic: str | None = None) -> bool:
     """Returns True if delivered. Never raises: the polling endpoint is the safety net."""
-    if not (settings.ntfy_url and settings.ntfy_caregiver_topic):
+    topic = topic or settings.ntfy_caregiver_topic
+    if not (settings.ntfy_url and topic):
         log.warning("ntfy not configured; alert stays queued for polling")
         return False
     req = urllib.request.Request(
-        f"{settings.ntfy_url.rstrip('/')}/{settings.ntfy_caregiver_topic}",
+        f"{settings.ntfy_url.rstrip('/')}/{topic}",
         data=body.encode("utf-8"),
         method="POST",
         headers={

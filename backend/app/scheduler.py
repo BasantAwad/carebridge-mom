@@ -104,12 +104,52 @@ def check_stale_device(conn: sqlite3.Connection, settings: Settings, now_utc: da
     return True
 
 
+def send_digest(conn: sqlite3.Connection, settings: Settings, now_utc: datetime | None = None) -> int:
+    """Digest mode only: one generic push per day summarising stored WARNING alerts (count only, no values)."""
+    if settings.warning_mode != "digest":
+        return 0
+    now_utc = now_utc or datetime.now(timezone.utc)
+    local = now_utc.astimezone(ZoneInfo(settings.timezone))
+    today = local.date().isoformat()
+    if local.hour < settings.digest_hour or (conn.execute("SELECT v FROM kv WHERE k='digest_date'").fetchone() or [None])[0] == today:
+        return 0
+    rows = conn.execute("SELECT alert_id FROM caregiver_alerts WHERE alert_type IN ('WARNING_BP','WARNING_GLUCOSE') "
+                        "AND delivered_at_utc IS NULL AND acknowledged_at_utc IS NULL").fetchall()
+    conn.execute("INSERT INTO kv(k,v) VALUES ('digest_date',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (today,))
+    conn.commit()
+    if not rows:
+        return 0
+    from . import notifier
+    notifier.send_caregiver(settings, "INFO", "ملخص اليوم", f"في {len(rows)} قياسات تحتاج مراجعتك في التطبيق")
+    conn.executemany("UPDATE caregiver_alerts SET delivered_at_utc=? WHERE alert_id=?", [(utcnow(), r["alert_id"]) for r in rows])
+    conn.commit()
+    return len(rows)
+
+
+def escalate_unacked(conn: sqlite3.Connection, settings: Settings, now_utc: datetime | None = None) -> int:
+    """CRITICAL alert not acknowledged within escalate_minutes -> push once to the second caregiver's topic."""
+    if not settings.ntfy_escalation_topic:
+        return 0
+    from . import notifier
+    now_utc = now_utc or datetime.now(timezone.utc)
+    cutoff = (now_utc - timedelta(minutes=settings.escalate_minutes)).isoformat(timespec="seconds")
+    rows = conn.execute("SELECT alert_id FROM caregiver_alerts WHERE severity='CRITICAL' AND acknowledged_at_utc IS NULL "
+                        "AND escalated_at_utc IS NULL AND triggered_at_utc<=?", (cutoff,)).fetchall()
+    for r in rows:
+        notifier.send_caregiver(settings, "CRITICAL", "تنبيه عاجل لم يتم الرد عليه", "في تنبيه عاجل عن ماما لم يتم الاطلاع عليه", topic=settings.ntfy_escalation_topic)
+        conn.execute("UPDATE caregiver_alerts SET escalated_at_utc=? WHERE alert_id=?", (utcnow(), r["alert_id"]))
+    conn.commit()
+    return len(rows)
+
+
 async def run_forever(conn: sqlite3.Connection, settings: Settings, interval_s: int = 60) -> None:
     while True:
         try:
             check_missed_doses(conn, settings)
             send_reminders(conn, settings)
             check_stale_device(conn, settings)
+            send_digest(conn, settings)
+            escalate_unacked(conn, settings)
         except Exception:  # noqa: BLE001
             log.exception("scheduler tick failed")
         await asyncio.sleep(interval_s)

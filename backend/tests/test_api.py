@@ -274,3 +274,111 @@ def test_shipped_rules_file_is_empty():
     from pathlib import Path
     d = json.loads((Path(__file__).resolve().parents[2] / "shared" / "interaction_rules.json").read_text(encoding="utf-8"))
     assert d["rules"] == []  # medical data must be added only by a reviewer, via an explicit commit that updates this test
+
+
+# ---------- v0.3: threshold override, digest, escalation, rate limit, day-part ----------
+import copy  # noqa: E402
+import json as _json  # noqa: E402
+from app import thresholds as th  # noqa: E402
+from app.scheduler import escalate_unacked, send_digest  # noqa: E402
+from app.summary import adherence_by_part_of_day  # noqa: E402
+
+
+def _defaults():
+    return copy.deepcopy(_json.loads((th.SHARED / "thresholds.default.json").read_text(encoding="utf-8")))
+
+
+def test_default_thresholds_validate_and_bad_override_is_refused(tmp_path):
+    th.validate_thresholds(_defaults())
+    bad = _defaults(); bad["blood_pressure"]["warning_high"]["systolic_gte"] = 200   # warning above critical
+    with pytest.raises(ValueError):
+        th.validate_thresholds(bad)
+    bad2 = _defaults(); bad2["glucose_mgdl"]["critical_low_lt"] = 500
+    with pytest.raises(ValueError):
+        th.validate_thresholds(bad2)
+    bad3 = _defaults(); del bad3["medication"]
+    with pytest.raises(ValueError):
+        th.validate_thresholds(bad3)
+    p = tmp_path / "t.json"; p.write_text(_json.dumps(bad))
+    with pytest.raises(ValueError):
+        th.load_thresholds(str(p))
+
+
+def test_override_file_changes_classification(tmp_path, monkeypatch):
+    t = _defaults(); t["blood_pressure"]["warning_high"]["systolic_gte"] = 130
+    p = tmp_path / "patient.json"; p.write_text(_json.dumps(t))
+    monkeypatch.setenv("CBM_THRESHOLDS_PATH", str(p))
+    assert th.classify_bp(135, 80) == "WARNING_HIGH"       # default file would say NORMAL
+    monkeypatch.delenv("CBM_THRESHOLDS_PATH")
+    assert th.classify_bp(135, 80) == "NORMAL"
+
+
+def _digest_env(monkeypatch, mode="digest", **kw):
+    sent = []
+    monkeypatch.setattr("app.notifier.send_caregiver", lambda s, sev, t, b, topic=None: sent.append((sev, t, b, topic)) or True)
+    s = Settings(db_path=":memory:", patient_token="p", caregiver_token="c", scheduler_enabled=False, warning_mode=mode, **kw)
+    return s, create_app(s), sent
+
+
+def test_digest_mode_delays_warning_but_never_critical(monkeypatch):
+    s, app, sent = _digest_env(monkeypatch)
+    with TestClient(app) as client:
+        h = {"Authorization": "Bearer p"}
+        client.post("/v1/sync/events", json=ev("evt-dg-0001", "health_measurement", bp("w1", 150, 95)), headers=h)   # WARNING
+        assert sent == []                                                                                          # held back
+        client.post("/v1/sync/events", json=ev("evt-dg-0002", "health_measurement", bp("c1", 190, 100)), headers=h)  # CRITICAL
+        assert len(sent) == 1 and sent[0][0] == "CRITICAL"
+        conn = app.state.conn
+        before = datetime(2026, 1, 5, 17, 0, tzinfo=timezone.utc)   # 19:00 Cairo: before digest hour
+        assert send_digest(conn, s, before) == 0
+        at = datetime(2026, 1, 5, 18, 30, tzinfo=timezone.utc)      # 20:30 Cairo
+        assert send_digest(conn, s, at) == 1
+        assert sent[-1][1] == "ملخص اليوم" and "150" not in sent[-1][2]  # count only, no values
+        assert send_digest(conn, s, at) == 0                        # once per day
+
+
+def test_escalation_after_unacked_critical(monkeypatch):
+    s, app, sent = _digest_env(monkeypatch, mode="immediate", ntfy_escalation_topic="second", escalate_minutes=15)
+    with TestClient(app) as client:
+        client.post("/v1/sync/events", json=ev("evt-es-0001", "health_measurement", bp("c2", 190, 100)), headers={"Authorization": "Bearer p"})
+        conn = app.state.conn
+        assert escalate_unacked(conn, s, datetime.now(timezone.utc) + timedelta(minutes=5)) == 0
+        assert escalate_unacked(conn, s, datetime.now(timezone.utc) + timedelta(minutes=16)) == 1
+        assert sent[-1][3] == "second"
+        assert escalate_unacked(conn, s, datetime.now(timezone.utc) + timedelta(minutes=60)) == 0   # only once
+        aid = conn.execute("SELECT alert_id FROM caregiver_alerts").fetchone()[0]
+        client.post(f"/v1/alerts/{aid}/ack", headers={"Authorization": "Bearer c"})
+
+
+def test_acked_alert_is_not_escalated(monkeypatch):
+    s, app, sent = _digest_env(monkeypatch, mode="immediate", ntfy_escalation_topic="second")
+    with TestClient(app) as client:
+        client.post("/v1/sync/events", json=ev("evt-es-0002", "health_measurement", bp("c3", 190, 100)), headers={"Authorization": "Bearer p"})
+        aid = app.state.conn.execute("SELECT alert_id FROM caregiver_alerts").fetchone()[0]
+        client.post(f"/v1/alerts/{aid}/ack", headers={"Authorization": "Bearer c"})
+        assert escalate_unacked(app.state.conn, s, datetime.now(timezone.utc) + timedelta(hours=2)) == 0
+
+
+def test_rate_limit_blocks_repeated_bad_tokens(monkeypatch):
+    s = Settings(db_path=":memory:", patient_token="p", caregiver_token="c", scheduler_enabled=False, rate_limit_failures=3)
+    with TestClient(create_app(s)) as client:
+        for _ in range(3):
+            assert client.get("/v1/me", headers={"Authorization": "Bearer wrong"}).status_code == 401
+        assert client.get("/v1/me", headers={"Authorization": "Bearer wrong"}).status_code == 429
+        assert client.get("/v1/me", headers={"Authorization": "Bearer p"}).status_code == 429   # that client is throttled for the window
+        assert client.get("/v1/me", headers={"Authorization": "Bearer p", "X-Forwarded-For": "9.9.9.9"}).status_code == 200  # other client unaffected
+
+
+def test_adherence_by_part_of_day(env):
+    _, app, *_ = env
+    conn = app.state.conn
+    _seed(conn)
+    def d(i, utc, st):
+        conn.execute("INSERT INTO dose_logs(dose_log_id,schedule_id,medication_id,scheduled_datetime_utc,status,logged_via,created_at)"
+                     " VALUES (?,?,?,?,?,'BIG_BUTTON','t')", (f"p{i}", "s0", "m1", utc, st))
+    d(1, "2026-01-05T06:00:00+00:00", "TAKEN")    # 08:00 Cairo -> morning
+    d(2, "2026-01-06T06:00:00+00:00", "MISSED")   # morning
+    d(3, "2026-01-05T18:00:00+00:00", "TAKEN")    # 20:00 Cairo -> evening
+    r = adherence_by_part_of_day(conn, "2026-01-01T00:00:00+00:00", "2026-02-01T00:00:00+00:00")
+    assert r["morning"] == {"taken": 1, "not_taken": 1, "pct": 50.0}
+    assert r["evening"]["pct"] == 100.0 and r["afternoon"]["pct"] is None

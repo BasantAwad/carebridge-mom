@@ -31,7 +31,7 @@ def utcnow() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def create_alert(conn: sqlite3.Connection, settings: Settings, alert_type: str, severity: str, reference_id: str | None) -> str:
+def create_alert(conn: sqlite3.Connection, settings: Settings, alert_type: str, severity: str, reference_id: str | None, push: bool = True) -> str:
     title, body = ALERT_TEXT[alert_type]
     alert_id = str(uuid.uuid4())
     now = utcnow()
@@ -41,7 +41,7 @@ def create_alert(conn: sqlite3.Connection, settings: Settings, alert_type: str, 
         (alert_id, alert_type, severity, reference_id, title, body, now),
     )
     conn.commit()
-    if notifier.send_caregiver(settings, severity, title, body):
+    if push and notifier.send_caregiver(settings, severity, title, body):
         conn.execute("UPDATE caregiver_alerts SET delivered_at_utc=? WHERE alert_id=?", (utcnow(), alert_id))
         conn.commit()
     return alert_id
@@ -102,7 +102,8 @@ def _apply_measurement(conn, settings, p) -> str:
     if sev.startswith("CRITICAL"):
         create_alert(conn, settings, f"CRITICAL_{kind}", "CRITICAL", p["id"])
     elif sev.startswith("WARNING"):
-        create_alert(conn, settings, f"WARNING_{kind}", "WARNING", p["id"])
+        # digest mode: store now, push once a day (alert-fatigue control). CRITICAL is never delayed.
+        create_alert(conn, settings, f"WARNING_{kind}", "WARNING", p["id"], push=settings.warning_mode != "digest")
     return "applied"
 
 
