@@ -20,7 +20,8 @@ Status legend: ✅ done in scaffold · ⬜ todo
 - ✅ **P1-6 Rejected-events** warning on patient home · ⬜ detailed list for caregiver
 - ✅ **P1-7 Polling fallback** (60 s while app is open) · note: a closed PWA cannot poll; caregiver relies on ntfy push
 - ✅ **P1-8 Backups**: `tools/backup.py` (tested) + cron/restore notes in its docstring
-- ⬜ **P1-9 Real icons & screenshots** (placeholder PNGs generated in CI)
+- ✅ **UI redesign** (themes, accents, text sizes, greeting, progress ring, celebration, empty states) — see docs/DESIGN.md · ⬜ test on real phones at the 3 text sizes
+- ⬜ **P1-9 Real icons** (screenshots ✅ in docs/screenshots) (placeholder PNGs generated in CI)
 - ✅ **Extras added**: stale-phone alert (dead-man's switch), read-aloud via device TTS (`speechSynthesis`), tap chime + vibration, printable doctor summary, `/v1/summary` with 14-vs-14 trajectory (heuristic)
 
 ## Phase 2 — Safety depth

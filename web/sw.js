@@ -1,7 +1,7 @@
 // App-shell cache: the UI opens with no network. API calls are NEVER cached (health data freshness).
-const CACHE = 'cbm-shell-v3';
+const CACHE = 'cbm-shell-v4';
 const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'thresholds.default.json', 'drug_catalog.json',
-  'src/app.js', 'src/api.js', 'src/catalog.js', 'src/caregiver.js', 'src/db.js', 'src/guard.js', 'src/i18n.js', 'src/push.js',
+  'src/app.js', 'src/api.js', 'src/appearance.js', 'src/catalog.js', 'src/dom.js', 'src/icons.js', 'src/theme.js', 'src/ui-logic.js', 'src/caregiver.js', 'src/db.js', 'src/guard.js', 'src/i18n.js', 'src/push.js',
   'src/speech.js', 'src/sync.js', 'src/thresholds.js', 'src/util.js'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));

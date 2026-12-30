@@ -81,7 +81,7 @@ All routes except `/healthz` need `Authorization: Bearer <token>`. Roles: PATIEN
 Implemented subset in `backend/app/db.py` (SQLite): `processed_events`, `medications`, `medication_schedules`, `dose_logs`, `health_measurements`, `caregiver_alerts`, `audit_logs`. Column names follow v2.2 §5. **Deferred tables** (`drug_catalog`, `drug_catalog_fts`, `prescriptions`, `device_profiles`, `alert_thresholds`, `ai_interaction_logs`) keep the v2.2 definitions until their roadmap phase; adapt FTS5 usage to the chosen client-side index.
 
 ## 7. Non-functional requirements
-- **Accessibility:** touch ≥ 64 dp, body ≥ 20 px, WCAG AAA contrast, RTL, visible focus, vibration feedback (audio chimes: Phase 1).
+- **Accessibility:** touch ≥ 64 px, body ≥ 20 px, RTL, visible focus, tap chime + vibration. **WCAG AAA (≥ 7:1) contrast is enforced by `web/tests/theme.test.js` for every theme × accent pair** (an earlier version claimed AAA but the green was only 6.3:1; fixed 2026-12-30). Customisable theme / accent / text size / name per device (`docs/DESIGN.md`).
 - **Reliability:** idempotent events, atomic local write + outbox, push best-effort + polling, no silent data loss (rejections stored).
 - **Security:** constant-time token compare, CORS allow-list, no secrets in git, no PHI in pushes, `textContent`-only DOM, audit log of accepted events. Tokens live in `localStorage` of the family phones (acceptable for threat model: private household; rotate by editing `.env`).
 - **Performance:** UI shell cached by service worker; no framework; sub-second local interactions.

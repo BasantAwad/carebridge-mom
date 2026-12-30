@@ -50,5 +50,8 @@ This project handles **a real elderly patient's medication and vital-sign data**
 - iOS cannot bypass Silent/Focus for PWA/ntfy pushes (Critical Alerts need an Apple entitlement). Do not promise otherwise in UI or docs.
 - Web Push on iOS works only for a PWA installed to the Home Screen (iOS 16.4+) and is user-permission gated.
 
-## 6. Code style
+## 6. UI work
+Read `docs/DESIGN.md` first. The vendored skill in `.claude/skills/mobile-app-ui-design/` may be used for *principles only*; its React/Tailwind/CDN/store-publishing advice is **overridden** by this file and DESIGN.md. Colour changes must keep every pair ≥ 7:1 (tests enforce it).
+
+## 7. Code style
 Python 3.12, type hints, stdlib-first, `pytest`. JS: ES modules, no build step, no framework, `node --test`. Small pure functions for anything clinical. No clever abstractions.

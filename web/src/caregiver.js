@@ -1,11 +1,10 @@
 // Caregiver screens (same PWA, shown when the server says role == CAREGIVER). Online-only by design: approvals need fresh server state.
 import { T } from './i18n.js';
+import { btn, h } from './dom.js';
 import { api, postEvent } from './api.js';
 import { uuid } from './db.js';
 import { validTime } from './util.js';
 
-const h = (tag, props = {}, ...kids) => { const el = Object.assign(document.createElement(tag), props); kids.flat().forEach(k => el.append(k)); return el; };
-const btn = (label, onclick, cls = '') => h('button', { className: `big ${cls}`, textContent: label, onclick });
 
 export function caregiverApp({ show, home, setup }) {
   const fail = e => show(h('h1', { textContent: T.loadFail }), h('p', { textContent: String(e.message || e) }), btn(T.back, menu));

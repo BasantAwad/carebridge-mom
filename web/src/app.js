@@ -1,4 +1,9 @@
 import { T } from './i18n.js';
+import { btn, h, tile } from './dom.js';
+import { icon } from './icons.js';
+import { applyTheme, loadSettings } from './theme.js';
+import { TZ, greeting, localHour, nextDue, progress, todaySlots } from './ui-logic.js';
+import { appearanceScreen } from './appearance.js';
 import { all, enqueue, uuid, writeAndQueue } from './db.js';
 import { chime, speak } from './speech.js';
 import { getMe } from './api.js';
@@ -13,13 +18,8 @@ import { cfg, flushOutbox, pullDown } from './sync.js';
 const root = document.getElementById('app');
 let thresholds;
 
-const h = (tag, props = {}, ...kids) => {
-  const el = Object.assign(document.createElement(tag), props); // textContent only: never innerHTML
-  kids.flat().forEach(k => el.append(k));
-  return el;
-};
-const btn = (label, onclick, cls = '') => h('button', { className: `big ${cls}`, textContent: label, onclick });
-const show = (...nodes) => root.replaceChildren(...nodes);
+// `screen` tracks where the user is so background refreshes never yank them out of a form/screen.
+const show = (...nodes) => { screen = 'other'; root.replaceChildren(...nodes); };
 let role = localStorage.getItem('cbm_role') || 'PATIENT';
 let screen = 'home';
 
@@ -28,20 +28,49 @@ async function loadThresholds() {
   catch { thresholds = null; }
 }
 
+function ring(done, total) {
+  const C = 2 * Math.PI * 40, off = total ? C * (1 - done / total) : C;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 96 96'); svg.setAttribute('width', 96); svg.setAttribute('height', 96); svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML = `<circle class="track" cx="48" cy="48" r="40" fill="none" stroke-width="10"/><circle class="bar" cx="48" cy="48" r="40" fill="none" stroke-width="10" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${off}"/>`; // numbers only
+  return h('div', { className: 'ring', role: 'img', ariaLabel: `${done}/${total}` }, svg, h('div', { className: 'num', textContent: `${done}/${total}` }));
+}
+
+function emptyCard(title, hint) {
+  return h('div', { className: 'card empty' }, icon('pill', 56), h('h2', { textContent: title }), h('p', { className: 'muted', textContent: hint }));
+}
+
 async function home() {
-  screen = 'home';
-  if (role === 'CAREGIVER') { screen = 'cg-menu'; return cg.menu(); }
-  const rejected = (await all('rejected')).length;
+  if (role === 'CAREGIVER') return goCgMenu();
+  const now = new Date(), settings = loadSettings();
+  const [meds, scheds, logs, rejected] = await Promise.all([all('medications'), all('schedules'), all('dose_logs'), all('rejected')]);
+  const slots = todaySlots(meds, scheds, logs, now), prog = progress(slots), nxt = nextDue(slots, now);
+  const date = new Intl.DateTimeFormat('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', timeZone: TZ }).format(now);
+
+  let top;
+  if (!meds.length) top = emptyCard(T.emptyTitle, T.emptyHint);
+  else if (prog.allDone) top = h('div', { className: 'hero done' }, ring(prog.taken, prog.total),
+    h('div', { className: 'hero-body pop' }, h('p', { className: 'big-time', textContent: T.allDone }), h('p', { className: 'label', textContent: T.allDoneSub })));
+  else if (nxt) top = h('div', { className: 'hero' }, ring(prog.taken, prog.total),
+    h('div', { className: 'hero-body' }, h('p', { className: 'label', textContent: nxt.overdue ? T.overdueDose : T.nextDose }),
+      h('p', { className: 'big-time', textContent: nxt.slot.time }), h('p', { className: 'med', textContent: nxt.slot.med.name_ar || nxt.slot.med.name_en })));
+  else top = h('div', { className: 'hero' }, ring(0, 0), h('div', { className: 'hero-body' }, h('p', { className: 'med', textContent: T.noDosesToday })));
+
   show(
-    h('h1', { textContent: T.appName }),
-    rejected ? h('p', { className: 'warn', textContent: T.rejectedNote }) : '',
-    btn(T.dueNow, dueScreen, 'green'),
-    btn(T.addMed, () => addMedScreen()),
-    btn(T.logReading, readingScreen),
-    btn(T.askAssistant, () => alert(T.comingSoon), 'disabled'),
-    btn(T.emergency, emergencyScreen, 'red'),
-    h('button', { className: 'link', textContent: T.setup, onclick: setupScreen }),
+    h('div', { className: 'header' }, h('h1', { textContent: greeting(localHour(now), settings.name) }), h('p', { className: 'date', textContent: date })),
+    rejected.length ? h('p', { className: 'warn', textContent: T.rejectedNote }) : '',
+    top,
+    h('div', { className: 'tiles' },
+      tile('pill', T.dueNow, dueScreen, 'primary wide'),
+      tile('plus', T.addMed, () => addMedScreen()),
+      tile('pulse', T.logReading, readingScreen),
+      tile('mic', T.askAssistant, () => alert(T.comingSoon), 'soon wide', T.comingSoon),
+      tile('alert', T.emergency, emergencyScreen, 'danger wide')),
+    h('div', { className: 'row' },
+      h('button', { className: 'link', textContent: T.appearance, onclick: () => appearanceScreen({ show, back: home }) }),
+      h('button', { className: 'link', textContent: T.setup, onclick: setupScreen })),
   );
+  screen = 'home';
 }
 
 async function dueScreen() {
@@ -55,7 +84,7 @@ async function dueScreen() {
       h('h2', { textContent: `${m.name_ar || m.name_en} — ${m.strength}` }),
       h('p', { textContent: m.instructions_ar }),
       m.approval_status === 'PENDING_CAREGIVER_REVIEW' ? h('p', { className: 'badge', textContent: T.pendingReview }) : '',
-      h('p', { className: st.taken ? 'ok' : 'warn', textContent: st.taken ? T.alreadyTaken : T.notTakenYet }),
+      h('p', { className: `status ${st.taken ? 'ok' : 'warn'}` }, icon(st.taken ? 'check' : 'clock', 24), st.taken ? T.alreadyTaken : T.notTakenYet),
       h('button', { className: 'link', textContent: T.listen, onclick: () => speak(`${m.name_ar || m.name_en}. ${m.instructions_ar}. ${st.taken ? T.alreadyTaken : T.notTakenYet}`) }),
     );
     for (const s of mine) {
@@ -76,7 +105,7 @@ async function dueScreen() {
     }
     cards.push(card);
   }
-  show(h('h1', { textContent: T.dueNow }), ...(cards.length ? cards : [h('p', { textContent: T.noMeds })]), btn(T.back, home));
+  show(h('div', { className: 'header' }, h('h1', { textContent: T.dueNow })), ...(cards.length ? cards : [emptyCard(T.emptyTitle, T.emptyHint)]), btn(T.back, home));
 }
 
 function numberField(label, id) {
@@ -162,21 +191,24 @@ function setupScreen() {
     btn(T.back, home));
 }
 
+applyTheme(loadSettings());
 const cg = caregiverApp({ show, home, setup: setupScreen });
+async function goCgMenu() { await cg.menu(); screen = 'cg-menu'; }
+const refreshData = () => pullDown().then(r => { if (r && screen === 'home') home(); });
 
 async function detectRole() {
   try { role = (await getMe()).role; localStorage.setItem('cbm_role', role); } catch { /* offline: keep cached role */ }
 }
 
-addEventListener('online', () => { flushOutbox(); pullDown(); });
+addEventListener('online', () => { flushOutbox(); refreshData(); });
 // While the app is open: refresh data and (caregiver) the alert badge. Also acts as the patient heartbeat for the stale-device alert.
 setInterval(() => {
   if (document.visibilityState !== 'visible') return;
-  flushOutbox(); pullDown();
-  if (role === 'CAREGIVER' && screen === 'cg-menu') cg.menu();
+  flushOutbox(); refreshData();
+  if (role === 'CAREGIVER' && screen === 'cg-menu') goCgMenu();
 }, 60000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
 await loadThresholds();
 await detectRole();
 home();
-flushOutbox(); pullDown();
+flushOutbox(); refreshData();

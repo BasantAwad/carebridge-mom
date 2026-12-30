@@ -32,5 +32,9 @@ export const T = {
   otc: 'فيتامينات وأدوية أضافتها ماما', discontinued: 'أدوية متوقفة', last30: 'آخر 30 يوم', trend: 'الاتجاه',
   IMPROVING: 'بيتحسن', STABLE: 'ثابت', WORSENING: 'بيسوء', INSUFFICIENT_DATA: 'بيانات غير كافية', time: 'الميعاد (24 ساعة)',
   disable: 'إيقاف', enable: 'تشغيل', disabledLabel: 'موقوف',
+  appearance: 'المظهر', theme: 'الألوان', accent: 'لون التطبيق', textSize: 'حجم الخط', momName: 'اسم الأم (للترحيب)',
+  nextDose: 'الدوا الجاي', overdueDose: 'فات ميعاده', todayDoses: 'أدوية النهاردة', allDone: 'ما شاء الله! خلصتي كل أدوية النهاردة',
+  allDoneSub: 'برافو عليكي 💚', noDosesToday: 'مفيش أدوية متسجلة النهاردة', emptyTitle: 'لسه مفيش أدوية', emptyHint: 'ابنك هيضيف أدويتك وهتظهر هنا. تقدري كمان تضيفي فيتامين بنفسك.',
+  takeNow: 'خدت الدوا', previewText: 'ده شكل الكلام بالحجم ده',
   setup: 'الإعدادات', serverUrl: 'عنوان السيرفر', token: 'رمز الدخول', comingSoon: 'قريبًا',
 };

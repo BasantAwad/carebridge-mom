@@ -2,12 +2,12 @@
 
 Read `AGENTS.md` first (binding rules). This file is the narrative: what was built, why, what was *actually verified*, what is still unproven, and exactly what to do next. Update it at the end of every work session (append a dated entry at the bottom; keep sections 1–5 current).
 
-_Last updated: 2026-12-20 by Claude Sonnet 5.5 (session 01YBkPqUM7DbGJsAFbreZxVn)._
+_Last updated: 2026-12-30 by Claude Sonnet 5.5 (session 01YBkPqUM7DbGJsAFbreZxVn)._
 
 ---
 
 ## 1. Where the project stands (one paragraph)
-A working, tested baseline of a free, open-source, offline-first Egyptian-Arabic medication/vitals companion exists: a vanilla-JS **PWA** (patient + caregiver modes), a **FastAPI + SQLite** backend, shared clinical thresholds with golden test vectors, server-side missed-dose detection, ntfy caregiver push, Web Push reminders for the patient, refill and stale-phone alerts, a printable doctor summary, backups, CI and a GitHub Pages deploy. **Tests: 48 backend + 36 web, all passing. A real-Chrome end-to-end smoke (`tools/e2e_smoke.py`) passes.** What has *never* been run: Docker, anything on a real iPhone/Samsung, real Web Push delivery, real ntfy delivery, the Pages workflow. Do not assume those work.
+A working, tested baseline of a free, open-source, offline-first Egyptian-Arabic medication/vitals companion exists: a vanilla-JS **PWA** (patient + caregiver modes), a **FastAPI + SQLite** backend, shared clinical thresholds with golden test vectors, server-side missed-dose detection, ntfy caregiver push, Web Push reminders for the patient, refill and stale-phone alerts, a printable doctor summary, backups, CI and a GitHub Pages deploy. **Tests: 48 backend + 66 web, all passing. A real-Chrome end-to-end smoke (`tools/e2e_smoke.py`) passes.** What has *never* been run: Docker, anything on a real iPhone/Samsung, real Web Push delivery, real ntfy delivery, the Pages workflow. Do not assume those work.
 
 ## 2. Key decisions and the reasoning behind them
 1. **PWA, not native APK/IPA (ADR-002).** The owner needs iPhone + Samsung compatibility at zero cost. Free iOS sideloading expires every 7 days; Android-only APKs leave iPhone out. A PWA is the only option that is free, cross-platform and needs no app store. *Cost accepted:* no exact local alarms, no Do-Not-Disturb bypass. *Mitigation:* the **server** owns the clock (missed-dose detection, reminders), the patient app shows a due list, and the caregiver gets ntfy pushes.
@@ -26,7 +26,7 @@ A working, tested baseline of a free, open-source, offline-first Egyptian-Arabic
 - Thresholds are clinical defaults with **no physician sign-off** (`clinician_signoff: false`). Concerns logged in `docs/SAFETY.md` §2: unknown-context glucose rule, DIA < 60 alone as CRITICAL (alert-fatigue / false alarms in the elderly), single-reading escalation, daily WARNING_HIGH noise.
 - "Hypoglycemia sugar-intake prompt" is clinical advice → not implemented until a doctor approves the exact Arabic text.
 - OpenFDA/RxNorm/web search are not trustworthy sources for Egyptian-market interactions → replaced by curated, reviewed rules.
-- Piper/Whisper/Qwen quality claims, "WCAG AAA compliant" and "sub-50 ms FTS5" were asserted, not measured.
+- Piper/Whisper/Qwen quality claims, "WCAG AAA compliant" and "sub-50 ms FTS5" were asserted, not measured. (AAA was then measured on 2026-12-30: our own green failed at 6.3:1 and was darkened; now test-enforced.)
 
 ## 4. Bugs caught during the build (so you don't reintroduce them)
 - Pydantic model declared *inside* `create_app` with `from __future__ import annotations` made FastAPI treat the body as a query param (422). Keep request models at module level.
@@ -50,7 +50,8 @@ A working, tested baseline of a free, open-source, offline-first Egyptian-Arabic
 | ntfy delivery + Arabic title + Samsung battery/DND behaviour | ❌ not tested |
 | Free HTTPS tunnel from phones to home server | ❌ not chosen/tested |
 | Physician review of thresholds and Arabic wording | ❌ not done |
-| Accessibility (contrast, 64 px targets, screen reader) | ❌ not measured |
+| Colour contrast (all theme × accent pairs ≥ 7:1) | ✅ automated (`theme.test.js`) |
+| 64 px targets, screen reader, real-device text-size check | ❌ not measured (CSS sets 64 px minimums; verify on phones) |
 
 ## 6. Next steps, in priority order
 **A. Make it safe to use (blockers before real use)**
@@ -77,6 +78,12 @@ A working, tested baseline of a free, open-source, offline-first Egyptian-Arabic
 
 **D. Only if PWA limits hurt:** Capacitor Android wrapper (USB APK, exact alarms) for mom's phone if she uses Android.
 
+## 6b. UI redesign notes (2026-12-30)
+- Design skill `ceorkm/mobile-app-ui-design` (MIT, plain markdown, reviewed) is vendored in `.claude/skills/`; its React/Tailwind/CDN/glassmorphism/44 pt/ASO advice is **overridden** by AGENTS.md + `docs/DESIGN.md`.
+- New: `theme.js` (themes/accents/sizes, WCAG maths), `ui-logic.js` (greeting, today's slots, progress, next dose — pure, tested), `icons.js` (own SVGs), `dom.js`, `appearance.js`.
+- Fixed while redesigning: home drew before first sync finished (now re-renders after sync); 60 s refresh could pull the caregiver out of the screen they were on (`screen` is now tracked by `show`).
+- Follow-ups: verify on real phones at normal/large/xlarge; real app icons; caregiver screens still use the older card layout (themed, but not redesigned); consider an on-screen "تم" confirmation toast after logging a dose.
+
 ## 7. How to work on this repo (for the next AI)
 1. Read `AGENTS.md`, then `docs/DECISIONS.md`, `docs/SAFETY.md`, `docs/ROADMAP.md`, `docs/OPEN_QUESTIONS.md`.
 2. Pick **one** roadmap item; write tests first; keep the diff small.
@@ -90,3 +97,4 @@ A working, tested baseline of a free, open-source, offline-first Egyptian-Arabic
 ## 8. Session log
 - **2026-12-19** — Repo created by owner; baseline scaffold: shared thresholds + vectors, FastAPI backend (sync, alerts, scheduler, ntfy), PWA, docs, CI/Pages, Docker (unbuilt). Added Phase 1: Web Push reminders, caregiver UI, refill/stale alerts, summary API, backup tool, glucose-context requirement, read-aloud, printable doctor summary, e2e smoke.
 - **2026-12-20** — Added reviewed-only interaction advisory + duplicate-ingredient check (empty rules file), catalog search engine (empty seed, synthetic test fixtures), caregiver schedule enable/disable, this file. Note: the GitHub integration in the first session could not create repos (403), so the owner created `BasantAwad/carebridge-mom` and it was attached; pushes work.
+- **2026-12-30** — Vendored design skill; `docs/DESIGN.md`; themed/customisable/friendly UI redesign with AAA-tested colours; screenshots; fixed stale first paint and screen-tracking bug.
