@@ -59,6 +59,17 @@ const REJECT_AR = {
 };
 export const rejectReasonAr = code => REJECT_AR[String(code || '').split(':')[1]] || 'السيرفر ما قبلش التسجيل';
 
+/** Age of an ISO timestamp as Arabic text via the given T-like formatters; null/invalid => never. */
+export function ageText(iso, now, t) {
+  const ms = iso ? now - new Date(iso).getTime() : NaN;
+  if (!Number.isFinite(ms) || ms < 0) return t.never;
+  const m = Math.floor(ms / 60000);
+  if (m < 1) return t.justNow;
+  if (m < 60) return t.agoMin(m);
+  if (m < 1440) return t.agoHr(Math.floor(m / 60));
+  return t.agoDay(Math.floor(m / 1440));
+}
+
 export const DAY_KEYS = ['1', '2', '3', '4', '5', '6', '7']; // ISO: 1=Mon..7=Sun, matches backend days_of_week
 /** Toggle a day in "1,2,3" string; keeps order, never empties (at least one day). */
 export function toggleDay(csv, day) {

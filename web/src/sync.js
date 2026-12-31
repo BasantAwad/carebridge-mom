@@ -40,6 +40,7 @@ export async function pullDown() {
     for (const m of meds) await put('medications', { ...m, id: m.medication_id });
     for (const s of scheds) await put('schedules', { ...s, id: s.schedule_id });
     for (const l of logs) await put('dose_logs', { ...l, id: l.dose_log_id }); // server MISSED/other-device logs feed the double-dose guard
+    try { localStorage.setItem('cbm_last_sync', new Date().toISOString()); } catch { /* storage unavailable */ }
     return { meds: meds.length, scheds: scheds.length, logs: logs.length };
   } catch { return null; }
 }

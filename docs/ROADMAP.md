@@ -28,9 +28,9 @@ Status legend: ✅ done in scaffold · ⬜ todo
 - ✅ Catalog **search engine** (Arabic/English, normalised, ranked) + add-med suggestions · ⬜ Arabizi · ⬜ real catalog data (`shared/drug_catalog.seed.json` ships empty; needs `source`+`retrieved_on`+verified licence)
 - ✅ Interaction **engine** (only reviewed rules fire; duplicate-ingredient check; INTERACTION_WARNING alert) · ⬜ real rules (`shared/interaction_rules.json` ships empty; pharmacist must fill)
 - ✅ Doctor summary printable view (browser print → PDF) · ⬜ polish layout with real patient data
-- ✅ Analytics: 30-day BP and glucose line charts (inline SVG, threshold reference lines) + adherence-by-part-of-day bars (numbers shown, not colour-only) · ⬜ 7/14-day switch · ✅ 14-vs-14 trajectory
+- ✅ Analytics: 30-day BP and glucose line charts (inline SVG, threshold reference lines) + adherence-by-part-of-day bars (numbers shown, not colour-only) · ✅ 7/14/30-day switch · ✅ 14-vs-14 trajectory
 - ✅ Threshold override file with validation (`CBM_THRESHOLDS_PATH`), served at `/v1/thresholds` and used by the app (cached; bundled fallback) · ✅ daily WARNING digest · ✅ unacknowledged-CRITICAL escalation · ✅ rate limiting · ✅ encrypted backups · ✅ neutral "is the number correct?" confirm before saving a CRITICAL reading (no clinical advice: that needs the physician, SAFETY §2.5)
-- ⬜ Audit log viewer, diagnostics screen (outbox, last sync, push status)
+- ✅ Diagnostics screen (server reachable, role, last sync, outbox, rejected, push, threshold review state) · ⬜ audit log viewer
 
 ## Phase 3 — Optional AI (only after P3-0 passes)
 - ✅ **P3-0 scoring harness** (`tools/eval_ocr.py`, tested; reports exact-match, abstain rate and *confident-error* rate, fails on any confident error by default; label template in `docs/eval/`) · ⬜ **P3-0 data**: ≥ 30 real photos (prescriptions, Omron M2 LCD, GLM-74 LCD) + ≥ 30 Egyptian-Arabic voice clips with ground truth; define pass bars (e.g. LCD digits exact-match ≥ 95% after HITL) *before* choosing models.

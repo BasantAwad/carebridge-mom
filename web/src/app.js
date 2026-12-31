@@ -15,6 +15,7 @@ import { classifyBP, classifyGlucose } from './thresholds.js';
 import { canLogDose, slotToUtcIso, takenToday } from './guard.js';
 import { cfg, flushOutbox, pullDown } from './sync.js';
 import { rejectedScreen } from './rejected.js';
+import { diagnosticsScreen } from './diagnostics.js';
 
 const root = document.getElementById('app');
 let thresholds;
@@ -205,6 +206,7 @@ function setupScreen() {
     btn(T.save, async () => { cfg.set(url.value.trim(), tok.value.trim()); localStorage.setItem('cbm_son_phone', phone.value.trim());
       await detectRole(); await pullDown(); home(); }, 'green'),
     role === 'PATIENT' ? btn(T.enablePush, async () => { try { alert((await enablePush()) === 'OK' ? T.pushOk : T.pushFail); } catch { alert(T.pushFail); } }) : '',
+    btn(T.diag, () => diagnosticsScreen({ show, back: setupScreen }), 'ghost'),
     btn(T.back, home));
 }
 

@@ -3,6 +3,7 @@ import { T } from './i18n.js';
 import { btn, h, tile, toast } from './dom.js';
 import { all } from './db.js';
 import { rejectedScreen } from './rejected.js';
+import { diagnosticsScreen } from './diagnostics.js';
 import { DAY_KEYS, toggleDay } from './ui-logic.js';
 import { lineChart, series } from './chart.js';
 import { chip } from './dom.js';
@@ -22,8 +23,9 @@ export function caregiverApp({ show, home, setup }) {
       signoff ? '' : h('p', { className: 'warn', textContent: T.signoffWarn }),
       h('div', { className: 'tiles' },
         tile('bell', T.alerts, alerts, n ? 'danger wide' : 'wide', n ? String(n) : ''),
-        tile('pill', T.medsAndSchedules, meds), tile('file', T.doctorSummary, summary),
+        tile('pill', T.medsAndSchedules, meds), tile('file', T.doctorSummary, () => summary()),
         rej ? tile('alert', T.rejectedTitle, () => rejectedScreen({ show, back: menu }), 'wide', String(rej)) : ''),
+      h('button', { className: 'link', textContent: T.diag, onclick: () => diagnosticsScreen({ show, back: menu }) }),
       h('button', { className: 'link', textContent: T.setup, onclick: setup }));
   }
 
@@ -114,34 +116,35 @@ export function caregiverApp({ show, home, setup }) {
     return wrap;
   }
 
-  async function summary() {
+  async function summary(days = 30) {
     try {
-      const s = await api('/v1/summary?days=30');
+      const s = await api(`/v1/summary?days=${days}`);
       const t = await thresholdsCached(), now = new Date();
       const fmt = d => d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'numeric' });
       const rm = s.recent_measurements || [];
-      const sys = series(rm.map(m => ({ ...m, metric_type: m.metric_type })), 'BLOOD_PRESSURE', 'primary_value', now, 30);
-      const dia = series(rm, 'BLOOD_PRESSURE', 'secondary_value', now, 30);
-      const glu = series(rm, 'BLOOD_GLUCOSE', 'primary_value', now, 30);
+      const sys = series(rm.map(m => ({ ...m, metric_type: m.metric_type })), 'BLOOD_PRESSURE', 'primary_value', now, days);
+      const dia = series(rm, 'BLOOD_PRESSURE', 'secondary_value', now, days);
+      const glu = series(rm, 'BLOOD_GLUCOSE', 'primary_value', now, days);
       const bpRefs = t ? [{ v: t.blood_pressure.warning_high.systolic_gte }, { v: t.blood_pressure.critical_high.systolic_gte }] : [];
       const gRefs = t ? [{ v: t.glucose_mgdl.fasting.warning_high_gt }, { v: t.glucose_mgdl.critical_high_any_time_gt }] : [];
       const charts = h('section', {},
-        h('h2', { textContent: T.bpChart }),
-        sys.length ? lineChart({ series: [{ points: sys, cls: 'a', label: T.systolic2 }, { points: dia, cls: 'b', label: T.diastolic2 }], refLines: bpRefs, now, days: 30, fmtDate: fmt }) : h('p', { textContent: T.noData }),
-        h('h2', { textContent: T.sugarChart }),
-        glu.length ? lineChart({ series: [{ points: glu, cls: 'a', label: T.sugar }], refLines: gRefs, now, days: 30, fmtDate: fmt }) : h('p', { textContent: T.noData }),
+        h('h2', { textContent: `${T.bpChart} — ${T.daysN(days)}` }),
+        sys.length ? lineChart({ series: [{ points: sys, cls: 'a', label: T.systolic2 }, { points: dia, cls: 'b', label: T.diastolic2 }], refLines: bpRefs, now, days, fmtDate: fmt }) : h('p', { textContent: T.noData }),
+        h('h2', { textContent: `${T.sugarChart} — ${T.daysN(days)}` }),
+        glu.length ? lineChart({ series: [{ points: glu, cls: 'a', label: T.sugar }], refLines: gRefs, now, days, fmtDate: fmt }) : h('p', { textContent: T.noData }),
         h('h2', { textContent: T.byPart }), partBars(s.adherence_by_part_of_day));
       const row = (a, b) => h('tr', {}, h('td', { textContent: a }), h('td', { textContent: b ?? '—' }));
       const medList = (title, arr) => h('section', {}, h('h2', { textContent: title }),
         h('ul', {}, ...(arr.length ? arr.map(m => h('li', { textContent: `${m.name_ar || m.name_en} ${m.strength} — ${m.instructions_ar}` })) : [h('li', { textContent: '—' })])));
-      show(h('h1', { textContent: `${T.doctorSummary} (${T.last30})` }),
+      show(h('h1', { textContent: `${T.doctorSummary} (${T.daysN(days)})` }),
+        h('div', { className: 'row range' }, ...[7, 14, 30].map(d => chip(T.daysN(d), d === days, () => summary(d)))),
         h('table', {}, row(T.adherence, s.adherence.pct == null ? null : `${s.adherence.pct}%`),
           row(`${T.avgBP}`, s.blood_pressure.count ? `${s.blood_pressure.avg_systolic}/${s.blood_pressure.avg_diastolic}` : null),
           row(`${T.avgSugar} (${T.fasting})`, s.glucose.fasting.avg), row(`${T.avgSugar} (${T.afterMeal}/${T.unknownCtx})`, s.glucose.other.avg),
           row(`${T.trend}: ${T.bp}`, T[s.trajectory.bp]), row(`${T.trend}: ${T.adherence}`, T[s.trajectory.adherence])),
         charts,
         medList(T.prescribed, s.medications.prescribed), medList(T.otc, s.medications.otc_self_added), medList(T.discontinued, s.medications.discontinued),
-        h('p', { className: 'small-note', textContent: s.trajectory.note }),
+        h('p', { className: 'small-note', textContent: T.trajNote }),
         btn(T.print, () => window.print()), btn(T.back, menu));
     } catch (e) { fail(e); }
   }

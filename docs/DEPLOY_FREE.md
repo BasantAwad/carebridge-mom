@@ -40,3 +40,10 @@ Never open router ports and never expose port 8000 directly.
 - [ ] Turn off Wi-Fi on mom's phone, log a dose, turn on → it syncs
 - [ ] Skip a dose slot → caregiver gets MISSED after grace period
 - [ ] Physician has reviewed `docs/SAFETY.md` thresholds (**required before real use**)
+
+## Rotating the access tokens (do this if a phone is lost or a token was shared)
+1. Generate two new random tokens: `python -c "import secrets;print(secrets.token_urlsafe(32))"` (run twice). Never reuse the old ones and never commit them.
+2. Put them in the server's `.env` as `CBM_PATIENT_TOKEN` and `CBM_CAREGIVER_TOKEN`, then restart the API (`docker compose restart api`, or restart uvicorn).
+3. The old tokens stop working immediately; each phone shows connection errors until updated.
+4. On each phone: open the app → الإعدادات → paste the new token → حفظ. Local data on the phone is kept; the outbox then syncs.
+5. If the phone itself is lost, also rotate the ntfy topic (`CBM_NTFY_TOPIC` and re-subscribe the caregiver phone) because the topic name acts as a shared secret on public ntfy servers.

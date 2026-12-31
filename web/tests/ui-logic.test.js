@@ -72,3 +72,13 @@ test('toggleDay toggles, keeps order, never empties', () => {
   assert.equal(toggleDay('1,2,3,5', '2'), '1,3,5');
   assert.equal(toggleDay('4', '4'), '4');
 });
+
+import { ageText } from '../src/ui-logic.js';
+test('ageText buckets and never', () => {
+  const t = { never: 'N', justNow: 'J', agoMin: n => `m${n}`, agoHr: n => `h${n}`, agoDay: n => `d${n}` };
+  const now = Date.parse('2026-01-10T12:00:00Z');
+  assert.equal(ageText(null, now, t), 'N'); assert.equal(ageText('garbage', now, t), 'N');
+  assert.equal(ageText('2026-01-10T11:59:40Z', now, t), 'J'); assert.equal(ageText('2026-01-10T11:30:00Z', now, t), 'm30');
+  assert.equal(ageText('2026-01-10T09:00:00Z', now, t), 'h3'); assert.equal(ageText('2026-01-07T12:00:00Z', now, t), 'd3');
+  assert.equal(ageText('2026-01-11T12:00:00Z', now, t), 'N'); // future timestamp => not trusted
+});
