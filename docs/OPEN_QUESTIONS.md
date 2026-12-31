@@ -21,4 +21,6 @@
 - [ ] Arabic voice for read-aloud exists on mom's phone?
 - [ ] Docker image/compose in this repo have **not** been built or run yet (no Docker daemon during scaffolding).
 - [ ] PWA not yet tested on a real iPhone or Samsung device.
+- [ ] Doctor-summary footnote (`trajectory.note`) is English; translate before showing it to a non-English-reading doctor/family.
+- [ ] Chart axis labels are 11 px; check legibility on mom's phone at the larger text sizes (charts are caregiver-only).
 - [ ] ntfy `Title` RFC-2047 header for Arabic: verify rendering on both phones.

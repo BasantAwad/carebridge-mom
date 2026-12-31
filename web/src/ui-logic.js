@@ -50,3 +50,19 @@ export function nextDue(slots, now = new Date()) {
   const late = pending.at(-1);
   return late ? { slot: late, overdue: true } : null;
 }
+
+/** Maps a server rejection code ("rejected:<reason>[:detail]") to plain Arabic. Unknown codes get a generic line (never raw codes to the patient). */
+const REJECT_AR = {
+  out_of_physiological_range: 'القراءة خارج الحدود المنطقية', missing_diastolic: 'ناقص الرقم الصغير في الضغط', bad_metric: 'نوع القياس مش معروف',
+  slot_already_resolved: 'الجرعة دي اتسجلت قبل كده', patient_cannot_edit_existing_medication: 'تعديل الدواء من ابنك بس', caregiver_only: 'ده من ابنك بس',
+  unknown_medication: 'الدواء ده مش موجود', bad_time: 'الميعاد مش مظبوط', unknown_entity: 'نوع غير معروف', missing_field: 'بيانات ناقصة',
+};
+export const rejectReasonAr = code => REJECT_AR[String(code || '').split(':')[1]] || 'السيرفر ما قبلش التسجيل';
+
+export const DAY_KEYS = ['1', '2', '3', '4', '5', '6', '7']; // ISO: 1=Mon..7=Sun, matches backend days_of_week
+/** Toggle a day in "1,2,3" string; keeps order, never empties (at least one day). */
+export function toggleDay(csv, day) {
+  const set = new Set(String(csv || '').split(',').filter(Boolean));
+  if (set.has(day)) { if (set.size > 1) set.delete(day); } else set.add(day);
+  return DAY_KEYS.filter(d => set.has(d)).join(',');
+}

@@ -59,3 +59,16 @@ test('no schedules -> empty progress, no next dose', () => {
   assert.deepEqual(progress([]), { total: 0, taken: 0, allDone: false });
   assert.equal(nextDue([], NOW), null);
 });
+
+import { rejectReasonAr, toggleDay } from '../src/ui-logic.js';
+test('rejectReasonAr maps known and falls back', () => {
+  assert.match(rejectReasonAr('rejected:out_of_physiological_range'), /خارج/);
+  assert.match(rejectReasonAr('rejected:missing_field:x'), /ناقصة/);
+  assert.equal(rejectReasonAr('rejected:weird'), 'السيرفر ما قبلش التسجيل');
+  assert.equal(rejectReasonAr(undefined), 'السيرفر ما قبلش التسجيل');
+});
+test('toggleDay toggles, keeps order, never empties', () => {
+  assert.equal(toggleDay('1,2,3', '5'), '1,2,3,5');
+  assert.equal(toggleDay('1,2,3,5', '2'), '1,3,5');
+  assert.equal(toggleDay('4', '4'), '4');
+});

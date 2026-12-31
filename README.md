@@ -8,7 +8,7 @@ Installable on **iPhone and Android/Samsung** as a PWA — no app store, no fees
 ![Home](docs/screenshots/home-light.png) ![Dark, extra-large text](docs/screenshots/home-dark-xlarge.png) ![Appearance](docs/screenshots/appearance.png)
 
 ## Status
-Baseline scaffold. Working: Arabic RTL PWA (due meds + double-dose guard, BP/glucose entry, SOS, add-OTC-pending-review, offline outbox sync), FastAPI backend (server-side severity, alerts, missed-dose detector, ntfy push), 114 passing tests + a real-Chrome end-to-end smoke test.
+Baseline scaffold. Working: Arabic RTL PWA (due meds + double-dose guard, BP/glucose entry, SOS, add-OTC-pending-review, offline outbox sync), FastAPI backend (server-side severity, alerts, missed-dose detector, ntfy push), 134 passing tests (60 backend + 74 web) + a real-Chrome end-to-end smoke test.
 Also: caregiver screens, Web Push reminders, refill alerts, stale-phone alert, printable doctor summary, backups. Not yet done/verified: drug catalog + interaction rules, AI features (voice/photo), Docker + real iPhone/Samsung testing. See `docs/ROADMAP.md`.
 
 ## Quick start (dev)

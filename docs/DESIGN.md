@@ -34,3 +34,8 @@ Applies the principles of the vendored skill `.claude/skills/mobile-app-ui-desig
 - Use tokens/classes from `styles.css`; no new inline colours.
 - Every new screen needs: loading/empty/error state, ≥ 64 px targets, icon + text, works at the "extra large" text setting without horizontal scroll.
 - Visual check: run `tools/e2e_smoke.py` and look at the screenshots it writes to `/tmp/cbm-shots/`.
+
+## Feedback, charts (added 2026-12-30)
+- Toast (`dom.js`, `role=status`) confirms saves; it is never the only signal for anything critical.
+- Charts are hand-written SVG (`chart.js`, no library): two series differ by line style, not colour alone; threshold lines are dashed; day-part bars always print the number. Axis text is 11 px (open question: legibility on phones).
+- Critical readings get a neutral "is the number correct?" step. No advice text until the physician approves wording (SAFETY §2.5).

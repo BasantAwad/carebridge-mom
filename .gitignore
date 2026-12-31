@@ -7,3 +7,8 @@ node_modules/
 *.sqlite3*
 web/thresholds.default.json
 web/drug_catalog.json
+
+# P3-0 eval data = health data, never commit
+docs/eval/labels.json
+docs/eval/predictions*.json
+docs/eval/photos/

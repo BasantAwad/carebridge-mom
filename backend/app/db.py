@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
 from pathlib import Path
 
 SCHEMA = """
@@ -104,7 +105,54 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 """
 
 
-def connect(path: str) -> sqlite3.Connection:
+class _Rows:
+    """Eagerly fetched result so no cursor is shared between threads after the lock is released."""
+    def __init__(self, cur):
+        self._rows, self.lastrowid, self.rowcount = cur.fetchall(), cur.lastrowid, cur.rowcount
+        self._i = 0
+
+    def fetchall(self):
+        return list(self._rows)
+
+    def fetchone(self):
+        if self._i >= len(self._rows):
+            return None
+        self._i += 1
+        return self._rows[self._i - 1]
+
+    def __iter__(self):
+        return iter(self._rows)
+
+
+class LockedConn:
+    """One SQLite connection shared by FastAPI's thread pool AND the scheduler thread. sqlite3 raises
+    'bad parameter or other API misuse' under concurrent use (found by the e2e run), so every call is serialised.
+    Fine for a single-family app; SQLite is not the bottleneck at this scale."""
+    def __init__(self, raw: sqlite3.Connection):
+        self._raw, self._lock = raw, threading.RLock()
+
+    def execute(self, sql, params=()):
+        with self._lock:
+            return _Rows(self._raw.execute(sql, params))
+
+    def executemany(self, sql, seq):
+        with self._lock:
+            return _Rows(self._raw.executemany(sql, seq))
+
+    def executescript(self, sql):
+        with self._lock:
+            self._raw.executescript(sql)
+
+    def commit(self):
+        with self._lock:
+            self._raw.commit()
+
+    def close(self):
+        with self._lock:
+            self._raw.close()
+
+
+def connect(path: str) -> "LockedConn":
     if path != ":memory:":
         Path(path).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, check_same_thread=False)
@@ -112,4 +160,4 @@ def connect(path: str) -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
     conn.executescript(SCHEMA)
-    return conn
+    return LockedConn(conn)

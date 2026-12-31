@@ -382,3 +382,17 @@ def test_adherence_by_part_of_day(env):
     r = adherence_by_part_of_day(conn, "2026-01-01T00:00:00+00:00", "2026-02-01T00:00:00+00:00")
     assert r["morning"] == {"taken": 1, "not_taken": 1, "pct": 50.0}
     assert r["evening"]["pct"] == 100.0 and r["afternoon"]["pct"] is None
+
+
+def test_concurrent_requests_do_not_500(tmp_path):
+    """Regression: one shared SQLite connection used from FastAPI's thread pool raised InterfaceError (seen in the e2e run)."""
+    from concurrent.futures import ThreadPoolExecutor
+    s = Settings(db_path=str(tmp_path / "c.db"), patient_token="patient-secret", caregiver_token="caregiver-secret", scheduler_enabled=False)
+    with TestClient(create_app(s)) as client:
+        def hit(i):
+            if i % 3 == 0:
+                return client.post("/v1/sync/events", headers=P, json=ev(f"evt-conc-{i:04d}", "health_measurement", bp(f"b{i}", 120, 80))).status_code
+            return client.get(["/v1/medications", "/v1/schedules", "/v1/dose-logs"][i % 3], headers=P).status_code
+        with ThreadPoolExecutor(12) as ex:
+            codes = list(ex.map(hit, range(240)))
+    assert set(codes) == {200}, {c: codes.count(c) for c in set(codes)}

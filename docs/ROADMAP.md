@@ -3,7 +3,7 @@
 Status legend: ✅ done in scaffold · ⬜ todo
 
 ## Phase 0 — Baseline (this scaffold)
-- ✅ Shared thresholds + golden vectors, Python + JS classifiers (69 tests)
+- ✅ Shared thresholds + golden vectors, Python + JS classifiers (29 golden vectors, both languages)
 - ✅ FastAPI: auth (2 roles), idempotent sync, server-side severity, alerts, ack, SOS, medication review, schedules
 - ✅ Missed-dose scheduler (no back-fill) + ntfy notifier (generic payloads)
 - ✅ PWA: ar-EG RTL home (5 actions), due list with double-dose guard, BP/glucose entry, add-med (pending review), emergency, setup
@@ -13,27 +13,27 @@ Status legend: ✅ done in scaffold · ⬜ todo
 
 ## Phase 1 — Make it usable daily (MUST precede real use)
 - ✅ **P1-1 Web Push reminders** implemented (VAPID, pywebpush API checked against the installed library, T+0/T+15, no stale reminders, no PHI) · ⬜ delivery to a real installed iPhone PWA / Android Chrome **not yet verified** — do this before relying on it
-- ✅ **P1-2 Caregiver screens** (role from token): alerts + ack, approve/reject, add medication, add schedule, sign-off warning, doctor summary · ✅ enable/disable schedule · ⬜ edit time/grace/days
+- ✅ **P1-2 Caregiver screens** (role from token): alerts + ack, approve/reject, add medication, add schedule, sign-off warning, doctor summary · ✅ enable/disable schedule · ✅ edit time/grace/days-of-week
 - ✅ **P1-3 Glucose context required**
 - ✅ **P1-4 Pull dose logs** (last 3 days) into the guard
 - ✅ **P1-5 Refill countdown** (decrement on TAKEN, one LOW_STOCK alert, reset when stock edited)
-- ✅ **P1-6 Rejected-events** warning on patient home · ⬜ detailed list for caregiver
+- ✅ **P1-6 Rejected-events**: patient warning + shared list screen with Arabic reasons and clear (caregiver too)
 - ✅ **P1-7 Polling fallback** (60 s while app is open) · note: a closed PWA cannot poll; caregiver relies on ntfy push
 - ✅ **P1-8 Backups**: `tools/backup.py` (tested) + cron/restore notes in its docstring
 - ✅ **UI redesign** (themes, accents, text sizes, greeting, progress ring, celebration, empty states) — see docs/DESIGN.md · ⬜ test on real phones at the 3 text sizes
-- ⬜ **P1-9 Real icons** (screenshots ✅ in docs/screenshots) (placeholder PNGs generated in CI)
+- ✅ **P1-9 Real icons** committed in `web/icons/` (own artwork, `tools/make_icons.py`); screenshots in docs/screenshots · ⬜ check how they look on a real home screen
 - ✅ **Extras added**: stale-phone alert (dead-man's switch), read-aloud via device TTS (`speechSynthesis`), tap chime + vibration, printable doctor summary, `/v1/summary` with 14-vs-14 trajectory (heuristic)
 
 ## Phase 2 — Safety depth
 - ✅ Catalog **search engine** (Arabic/English, normalised, ranked) + add-med suggestions · ⬜ Arabizi · ⬜ real catalog data (`shared/drug_catalog.seed.json` ships empty; needs `source`+`retrieved_on`+verified licence)
 - ✅ Interaction **engine** (only reviewed rules fire; duplicate-ingredient check; INTERACTION_WARNING alert) · ⬜ real rules (`shared/interaction_rules.json` ships empty; pharmacist must fill)
 - ✅ Doctor summary printable view (browser print → PDF) · ⬜ polish layout with real patient data
-- ⬜ Analytics: 7/14/30-day charts (inline SVG), adherence heatmap · ✅ 14-vs-14 trajectory (API + summary)
-- ⬜ Per-patient thresholds + daily digest for WARNING level + re-measure confirmation (SAFETY §2)
+- ✅ Analytics: 30-day BP and glucose line charts (inline SVG, threshold reference lines) + adherence-by-part-of-day bars (numbers shown, not colour-only) · ⬜ 7/14-day switch · ✅ 14-vs-14 trajectory
+- ✅ Threshold override file with validation (`CBM_THRESHOLDS_PATH`), served at `/v1/thresholds` and used by the app (cached; bundled fallback) · ✅ daily WARNING digest · ✅ unacknowledged-CRITICAL escalation · ✅ rate limiting · ✅ encrypted backups · ✅ neutral "is the number correct?" confirm before saving a CRITICAL reading (no clinical advice: that needs the physician, SAFETY §2.5)
 - ⬜ Audit log viewer, diagnostics screen (outbox, last sync, push status)
 
 ## Phase 3 — Optional AI (only after P3-0 passes)
-- ⬜ **P3-0 Eval set**: ≥ 30 real photos (prescriptions, Omron M2 LCD, GLM-74 LCD) + ≥ 30 Egyptian-Arabic voice clips with ground truth; define pass bars (e.g. LCD digits exact-match ≥ 95% after HITL) *before* choosing models.
+- ✅ **P3-0 scoring harness** (`tools/eval_ocr.py`, tested; reports exact-match, abstain rate and *confident-error* rate, fails on any confident error by default; label template in `docs/eval/`) · ⬜ **P3-0 data**: ≥ 30 real photos (prescriptions, Omron M2 LCD, GLM-74 LCD) + ≥ 30 Egyptian-Arabic voice clips with ground truth; define pass bars (e.g. LCD digits exact-match ≥ 95% after HITL) *before* choosing models.
 - ⬜ Vision OCR → HITL confirm screen (Ollama + Qwen2.5-VL or PaddleOCR; compare)
 - ⬜ Voice: faster-whisper STT → intent router (regex first) → **template** answers from DB; Piper TTS
 - ⬜ LLM only for intent classification into a closed set of tools; response text from templates

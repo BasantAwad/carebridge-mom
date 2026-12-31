@@ -86,3 +86,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
 @media (max-width:360px) { .hero { flex-direction:column; align-items:flex-start; } }
 @media print { body { background:#fff; color:#000; font-size:14pt; } button, .link, a.big, .tile { display:none !important; } .card, table { box-shadow:none; } }
+
+/* toast */
+.toast { position:fixed; inset-inline:var(--s4); bottom:calc(var(--s6) + env(safe-area-inset-bottom)); background:var(--text); color:var(--bg); border-radius:var(--r); padding:var(--s4) var(--s6);
+  font-weight:800; text-align:center; opacity:0; transform:translateY(16px); pointer-events:none; transition:opacity .2s, transform .2s; z-index:50; }
+.toast.show { opacity:1; transform:none; }
+/* charts (SVG; colours from theme tokens, two series differ by dash too, not colour alone) */
+.chart { direction:ltr; width:100%; height:auto; background:var(--card); border:2px solid var(--line); border-radius:var(--r); }
+.chart .axis { fill:var(--muted); font-size:11px; } .chart .axis-line { stroke:var(--line); stroke-width:1; }
+.chart .ref { stroke:var(--muted); stroke-width:1; stroke-dasharray:4 4; }
+.chart .line { fill:none; stroke-width:2.5; } .chart .line.a, .chart .dot.a { stroke:var(--accent); fill:var(--accent); } .chart .line.a { fill:none; }
+.chart .line.b { stroke:var(--text); stroke-dasharray:6 3; fill:none; } .chart .dot.b { fill:var(--text); stroke:var(--text); }
+.bars { display:flex; flex-direction:column; gap:var(--s3); }
+.bar-row { display:grid; grid-template-columns:5em 1fr 3.5em; gap:var(--s3); align-items:center; }
+.bar-track { height:18px; background:var(--line); border-radius:9px; overflow:hidden; } .bar-fill { height:100%; background:var(--accent); }
+.bar-num { font-weight:800; font-variant-numeric:tabular-nums; }
+@media print { .toast { display:none; } }

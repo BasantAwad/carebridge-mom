@@ -22,3 +22,10 @@ export const chip = (label, pressed, onclick, style = {}) => {
   Object.assign(b.style, style);
   return b;
 };
+/** Non-blocking confirmation (role=status so screen readers announce it). Auto-hides; never the only signal for critical things. */
+export const toast = (text, ms = 2600) => {
+  let box = document.getElementById('toast');
+  if (!box) { box = h('div', { id: 'toast', className: 'toast' }); box.setAttribute('role', 'status'); box.setAttribute('aria-live', 'polite'); document.body.append(box); }
+  box.textContent = text; box.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(() => box.classList.remove('show'), ms);
+};

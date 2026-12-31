@@ -1,5 +1,5 @@
 import { T } from './i18n.js';
-import { btn, h, tile } from './dom.js';
+import { btn, h, tile, toast } from './dom.js';
 import { icon } from './icons.js';
 import { applyTheme, loadSettings } from './theme.js';
 import { TZ, greeting, localHour, nextDue, progress, todaySlots } from './ui-logic.js';
@@ -14,6 +14,7 @@ import { searchCatalog } from './catalog.js';
 import { classifyBP, classifyGlucose } from './thresholds.js';
 import { canLogDose, slotToUtcIso, takenToday } from './guard.js';
 import { cfg, flushOutbox, pullDown } from './sync.js';
+import { rejectedScreen } from './rejected.js';
 
 const root = document.getElementById('app');
 let thresholds;
@@ -24,6 +25,15 @@ let role = localStorage.getItem('cbm_role') || 'PATIENT';
 let screen = 'home';
 
 async function loadThresholds() {
+  // Server copy wins (single clinical source, may be physician-reviewed); cache it; fall back to cache, then the bundled default.
+  try {
+    if (cfg.url && cfg.token) {
+      const r = await fetch(`${cfg.url}/v1/thresholds`, { headers: { Authorization: `Bearer ${cfg.token}` } });
+      if (r.ok) { thresholds = await r.json(); localStorage.setItem('cbm_thr', JSON.stringify(thresholds)); return; }
+    }
+  } catch { /* offline: fall through */ }
+  try { thresholds = JSON.parse(localStorage.getItem('cbm_thr') || 'null'); } catch { thresholds = null; }
+  if (thresholds) return;
   try { thresholds = await (await fetch('./thresholds.default.json')).json(); }
   catch { thresholds = null; }
 }
@@ -58,7 +68,7 @@ async function home() {
 
   show(
     h('div', { className: 'header' }, h('h1', { textContent: greeting(localHour(now), settings.name) }), h('p', { className: 'date', textContent: date })),
-    rejected.length ? h('p', { className: 'warn', textContent: T.rejectedNote }) : '',
+    rejected.length ? h('button', { className: 'link warn', textContent: T.rejectedNote, onclick: () => rejectedScreen({ show, back: home }) }) : '',
     top,
     h('div', { className: 'tiles' },
       tile('pill', T.dueNow, dueScreen, 'primary wide'),
@@ -97,7 +107,7 @@ async function dueScreen() {
           chime();
           await writeAndQueue('dose_logs', { id: uuid(), schedule_id: s.schedule_id, medication_id: m.medication_id,
             scheduled_datetime_utc: slot, action_datetime_utc: new Date().toISOString(), status, logged_via: 'BIG_BUTTON' }, 'dose_log');
-          flushOutbox(); dueScreen();
+          flushOutbox(); toast(T.doseOk); dueScreen();
         };
         row.append(btn(T.taken, log('TAKEN'), 'green small'), btn(T.skip, log('SKIPPED'), 'red small'));
       }
@@ -117,13 +127,20 @@ function readingScreen() {
   const ctx = h('select', { id: 'ctx' }, h('option', { value: '', textContent: T.chooseContext }), h('option', { value: 'FASTING', textContent: T.fasting }),
     h('option', { value: 'AFTER_MEAL_2H', textContent: T.afterMeal }), h('option', { value: 'UNKNOWN', textContent: T.unknownCtx }));
   const msg = h('p', { className: 'msg' });
-  const save = async () => {
+  const box = h('div', {});
+  const save = async (confirmed = false) => {
     if (!thresholds) { msg.textContent = T.offline; return; }
     const v = id => Number(document.getElementById(id).value);
     const isBP = kind.value === 'BP';
     if (!isBP && !glucoseContextValid(ctx.value)) { msg.textContent = T.chooseContext; return; } // SAFETY.md 2.1
     const sev = isBP ? classifyBP(v('sys'), v('dia'), thresholds) : classifyGlucose(v('glu'), ctx.value, thresholds);
     if (sev === 'INVALID') { msg.textContent = T.invalidReading; return; } // never auto-log implausible values
+    if (sev.startsWith('CRITICAL') && !confirmed) { // neutral double-check only; no clinical advice (needs physician sign-off)
+      msg.className = 'msg'; msg.textContent = T.confirmReading;
+      box.replaceChildren(btn(T.confirmYes, () => save(true), 'green'), btn(T.confirmAgain, () => { box.replaceChildren(); msg.textContent = ''; }, 'ghost'));
+      return;
+    }
+    box.replaceChildren();
     await writeAndQueue('measurements', isBP
       ? { id: uuid(), metric_type: 'BLOOD_PRESSURE', primary_value: v('sys'), secondary_value: v('dia'), pulse_bpm: v('pulse') || null,
           unit: 'mmHg', capture_method: 'MANUAL', measured_at_utc: new Date().toISOString() }
@@ -131,12 +148,12 @@ function readingScreen() {
           capture_method: 'MANUAL', measured_at_utc: new Date().toISOString() }, 'health_measurement');
     msg.textContent = T.sev[sev] || '';
     msg.className = `msg ${sev}`;
-    flushOutbox();
+    flushOutbox(); toast(T.savedOk);
   };
   const bpBox = h('div', {}, numberField(T.systolic, 'sys'), numberField(T.diastolic, 'dia'), numberField(T.pulse, 'pulse'));
   const gBox = h('div', { hidden: true }, numberField(T.glucose, 'glu'), ctx);
   kind.onchange = () => { bpBox.hidden = kind.value !== 'BP'; gBox.hidden = kind.value === 'BP'; };
-  show(h('h1', { textContent: T.logReading }), kind, bpBox, gBox, btn(T.save, save, 'green'), msg, btn(T.back, home));
+  show(h('h1', { textContent: T.logReading }), kind, bpBox, gBox, btn(T.save, () => save(false), 'green'), msg, box, btn(T.back, home));
 }
 
 let catalogItems;
@@ -167,14 +184,14 @@ async function addMedScreen() {
       strength: strength.value.trim(), instructions_ar: how.value.trim() || '—', is_active: 1,
       generic_ingredient: chosen?.generic || null, interaction_tags: chosen?.tags || [],
       approval_status: 'PENDING_CAREGIVER_REVIEW', source_type: 'OTC_SELF_ADDED' }, 'medication');
-    flushOutbox(); home();
+    flushOutbox(); toast(T.medAdded); home();
   };
   show(h('h1', { textContent: T.addMed }), name, sugg, strength, how, btn(T.save, save, 'green'), btn(T.back, home));
 }
 
 function emergencyScreen() {
   const phone = localStorage.getItem('cbm_son_phone') || '';
-  const sos = async () => { await enqueue('sos', { id: uuid() }); flushOutbox(); alert(T.sosSent); };
+  const sos = async () => { await enqueue('sos', { id: uuid() }); flushOutbox(); toast(T.sosSent, 5000); };
   show(h('h1', { textContent: T.emergency }),
     phone ? h('a', { className: 'big red', href: `tel:${phone}`, textContent: T.callSon, onclick: sos }) : h('p', { textContent: T.setup }),
     btn(T.sendAlert, sos, 'red'), btn(T.back, home));

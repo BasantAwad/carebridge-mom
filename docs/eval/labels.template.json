@@ -1,0 +1,5 @@
+{
+  "_comment": "Copy to labels.json (git-ignored) and fill from REAL photos of the meter displays. Do not commit photos or readings: they are health data. Keys are file names. kind: BP (sys, dia, pulse) or G (glucose mg/dL).",
+  "example_bp.jpg": { "kind": "BP", "sys": 0, "dia": 0, "pulse": 0 },
+  "example_glucose.jpg": { "kind": "G", "glucose": 0 }
+}

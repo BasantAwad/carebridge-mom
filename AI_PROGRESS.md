@@ -34,6 +34,8 @@ A working, tested baseline of a free, open-source, offline-first Egyptian-Arabic
 - `node --test tests/` (directory form) fails on Node 22; use `node --test tests/*.test.js`.
 - ntfy `Title` header with Arabic must be RFC-2047 encoded (HTTP headers are latin-1). **Still unverified on real phones.**
 - Backup filenames collided within one second → add microseconds.
+- **One shared SQLite connection used from FastAPI's thread pool + scheduler thread raised `InterfaceError` → HTTP 500** (surfaced in the browser as a misleading CORS error). Found by the e2e run. Fixed with `LockedConn` in `db.py` (serialised, eager results) and a concurrency regression test that fails without it. Keep every DB access going through `connect()`.
+- A syntax slip in a DOM-only module is invisible to unit tests: `web/tests/shell.test.js` now parses every `src/*.js` and checks the service-worker shell lists every module (a missing file would break offline).
 - `docker build` context must be the repo root so `shared/` is copied (`CBM_SHARED_DIR`).
 
 ## 5. Verification status (be honest — update this table)
@@ -42,9 +44,12 @@ A working, tested baseline of a free, open-source, offline-first Egyptian-Arabic
 | Threshold classification, both languages, 29 golden vectors | ✅ automated |
 | Sync idempotency, auth/roles, forced PENDING for patient meds, double-dose slot lock | ✅ automated |
 | Missed-dose, reminders (T+0/T+15, no stale, no back-fill), stale-phone, refill alert, summary/trajectory, backup, interaction advisory | ✅ automated |
-| Patient + caregiver UI flows in desktop Chrome against the real server | ✅ manual smoke (`tools/e2e_smoke.py`) |
+| Patient + caregiver UI flows in desktop Chrome against the real server (incl. toast, critical confirm, rejected list, schedule edit, charts, no overflow at 3 text sizes) | ✅ manual smoke (`tools/e2e_prepare.sh` then `tools/e2e_smoke.py`) |
+| Threshold override validation, WARNING digest, escalation, rate limit, encrypted backup, day-part summary, thread-safe DB | ✅ automated (backend 60 tests) |
+| Eval scoring harness (`tools/eval_ocr.py`) | ✅ automated; ❌ no real photos/labels yet |
 | Dockerfile / docker-compose | ❌ never built |
-| GitHub Pages workflow, icon generation | ❌ never run (3× 404 on icons locally is expected) |
+| GitHub Pages workflow | ❌ never run |
+| App icons | ✅ committed PNGs, reviewed visually at 512 px; ❌ not seen on a real home screen |
 | PWA install + offline on real iPhone (≥16.4) and Android/Samsung | ❌ not tested |
 | Web Push delivery to an installed PWA (needs `tools/gen_vapid.py` keys, HTTPS) | ❌ not tested |
 | ntfy delivery + Arabic title + Samsung battery/DND behaviour | ❌ not tested |
@@ -63,17 +68,12 @@ A working, tested baseline of a free, open-source, offline-first Egyptian-Arabic
 6. Seed the real medication list **manually as caregiver** from the actual boxes (don't wait for the catalog).
 
 **B. Finish Phase 1/2 gaps (small, well-scoped, testable)**
-7. Per-schedule edit of time/grace/days in the caregiver UI (currently add + enable/disable only).
-8. Caregiver view of the `rejected` events (currently only a patient-side warning).
-9. Required glucose context is enforced; also add a "re-measure in 5 min?" confirmation before sending a CRITICAL (SAFETY §2.5).
-10. Per-patient thresholds + daily digest for WARNING level (alert fatigue).
-11. Second-caregiver escalation if a CRITICAL alert is not acknowledged in N minutes (second ntfy topic).
-12. Charts (inline SVG) + adherence heatmap; polish the print layout with real data; real icons + screenshots.
+7. ~~Schedule edit, rejected list, re-measure confirm, thresholds override, WARNING digest, escalation, charts, icons~~ — all DONE (see session log 2026-12-30). Remaining polish: 7/14-day chart switch; the summary note under the doctor summary is English (from the API) and should be Arabic; chart axis text is 11 px (check legibility on phones); print layout with real data.
 13. Arabizi / phonetic search for the catalog (deliberately *not* guessed yet); fill `drug_catalog.seed.json` from verified sources (`source`+`retrieved_on`) and have a pharmacist fill `interaction_rules.json` (then update the "ships empty" tests in the same reviewed commit).
-14. Encrypt the backup/disk; consider rotating tokens; add rate limiting on the API (free, e.g. a tiny in-process limiter) if exposed publicly.
+14. ~~Encrypted backups, rate limiting~~ done. Still open: token rotation procedure; whole-disk encryption on the home server (owner's OS).
 
 **C. Optional AI (Phase 3) — only after an eval set exists (ROADMAP P3-0)**
-15. Collect ≥30 real photos (prescriptions, Omron M2 LCD, GLM-74 LCD) + ≥30 Egyptian-Arabic voice clips with ground truth; set pass bars *first*.
+15. The scoring harness exists (`tools/eval_ocr.py`). Collect ≥30 real photos (prescriptions, Omron M2 LCD, GLM-74 LCD) + ≥30 Egyptian-Arabic voice clips with ground truth; set pass bars *first*.
 16. Vision → HITL confirm screen (compare Qwen2.5-VL via Ollama vs PaddleOCR). Voice → faster-whisper → regex/closed-set intent router → **template** replies from DB → Piper/device TTS. LLM only classifies intent into a closed tool set; it never writes clinical text.
 
 **D. Only if PWA limits hurt:** Capacitor Android wrapper (USB APK, exact alarms) for mom's phone if she uses Android.
@@ -82,7 +82,7 @@ A working, tested baseline of a free, open-source, offline-first Egyptian-Arabic
 - Design skill `ceorkm/mobile-app-ui-design` (MIT, plain markdown, reviewed) is vendored in `.claude/skills/`; its React/Tailwind/CDN/glassmorphism/44 pt/ASO advice is **overridden** by AGENTS.md + `docs/DESIGN.md`.
 - New: `theme.js` (themes/accents/sizes, WCAG maths), `ui-logic.js` (greeting, today's slots, progress, next dose — pure, tested), `icons.js` (own SVGs), `dom.js`, `appearance.js`.
 - Fixed while redesigning: home drew before first sync finished (now re-renders after sync); 60 s refresh could pull the caregiver out of the screen they were on (`screen` is now tracked by `show`).
-- Follow-ups: verify on real phones at normal/large/xlarge; real app icons; caregiver screens still use the older card layout (themed, but not redesigned); consider an on-screen "تم" confirmation toast after logging a dose.
+- Follow-ups: verify on real phones at normal/large/xlarge; real app icons; caregiver screens still use the older card layout (themed, but not redesigned); toast confirmations and the caregiver tile redesign were added afterwards (see session log).
 
 ## 7. How to work on this repo (for the next AI)
 1. Read `AGENTS.md`, then `docs/DECISIONS.md`, `docs/SAFETY.md`, `docs/ROADMAP.md`, `docs/OPEN_QUESTIONS.md`.
@@ -98,3 +98,4 @@ A working, tested baseline of a free, open-source, offline-first Egyptian-Arabic
 - **2026-12-19** — Repo created by owner; baseline scaffold: shared thresholds + vectors, FastAPI backend (sync, alerts, scheduler, ntfy), PWA, docs, CI/Pages, Docker (unbuilt). Added Phase 1: Web Push reminders, caregiver UI, refill/stale alerts, summary API, backup tool, glucose-context requirement, read-aloud, printable doctor summary, e2e smoke.
 - **2026-12-20** — Added reviewed-only interaction advisory + duplicate-ingredient check (empty rules file), catalog search engine (empty seed, synthetic test fixtures), caregiver schedule enable/disable, this file. Note: the GitHub integration in the first session could not create repos (403), so the owner created `BasantAwad/carebridge-mom` and it was attached; pushes work.
 - **2026-12-30** — Vendored design skill; `docs/DESIGN.md`; themed/customisable/friendly UI redesign with AAA-tested colours; screenshots; fixed stale first paint and screen-tracking bug.
+- **2026-12-30 (later)** — "Apply all missing": backend (threshold override + validation, WARNING digest, CRITICAL escalation topic, rate limiting, day-part adherence, encrypted backups; commit d867ac1). UI: toast confirmations, neutral critical-reading confirm, server thresholds cached with bundled fallback, caregiver tile redesign, schedule edit (time/grace/days), shared rejected-events screen with Arabic reasons, doctor-summary line charts + day-part bars, real icons (Pages no longer generates them), e2e extended (3 text sizes). Found and fixed a real concurrency bug (SQLite connection shared across threads). Added the P3-0 scoring harness. **Not possible from here:** real phones, physician sign-off, real drug/interaction data, Docker daemon, Phase 3 data collection.
