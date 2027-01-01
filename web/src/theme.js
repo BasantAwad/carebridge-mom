@@ -2,6 +2,7 @@
 // Per-device preference only (localStorage 'cbm_ui'); never sent to the server.
 
 export const THEMES = {
+  navy:  { name_ar: 'كحلي',  bg: '#f7f3ec', card: '#ffffff', text: '#12203c', muted: '#454f68', line: '#ded7c9', ok: '#0b5c34', warn: '#714411', danger: '#a8001c', onStatus: '#ffffff', dark: false },
   light: { name_ar: 'فاتح',  bg: '#f4f7f4', card: '#ffffff', text: '#14211a', muted: '#3d4a43', line: '#c9d3cc', ok: '#095c34', warn: '#6b4100', danger: '#a8001c', onStatus: '#ffffff', dark: false },
   warm:  { name_ar: 'دافي',  bg: '#fff6e5', card: '#fffdf8', text: '#2b1d0e', muted: '#54402a', line: '#e6d3b3', ok: '#095c34', warn: '#6b4100', danger: '#a8001c', onStatus: '#ffffff', dark: false },
   dark:  { name_ar: 'داكن',  bg: '#0f1512', card: '#1a231e', text: '#eef3ef', muted: '#c3cfc7', line: '#33423a', ok: '#7fd6a3', warn: '#ffcf70', danger: '#ff9aa8', onStatus: '#0f1512', dark: true },
@@ -9,6 +10,7 @@ export const THEMES = {
 
 // `light`: background for white text (light themes). `dark`: light tone for near-black text (dark theme).
 export const ACCENTS = [
+  { id: 'navy',   name_ar: 'كحلي',   light: '#1b2e58', dark: '#a8c4ff' },
   { id: 'green',  name_ar: 'أخضر',   light: '#095c34', dark: '#7fd6a3' },
   { id: 'blue',   name_ar: 'أزرق',   light: '#194c9a', dark: '#9cc2ff' },
   { id: 'purple', name_ar: 'بنفسجي', light: '#5b2a86', dark: '#d2b3f5' },
@@ -18,7 +20,11 @@ export const ACCENTS = [
 ];
 
 export const SIZES = { normal: { px: 20, name_ar: 'عادي' }, large: { px: 24, name_ar: 'كبير' }, xlarge: { px: 28, name_ar: 'كبير جدًا' } };
-export const DEFAULTS = { theme: 'light', accent: 'green', size: 'normal', name: 'ماما', cg: 'بنتي' };
+export const DEFAULTS = { theme: 'navy', accent: 'navy', size: 'normal', name: 'ماما', cg: 'بنتي' };
+
+// Bumped when the default look changes, so a phone that never picked a look follows it once.
+export const SETTINGS_VERSION = 2;
+const LEGACY_DEFAULTS = { theme: 'light', accent: 'green' };
 export const CG_WORDS = ['بنتي', 'ابني'];   // what the app calls the caregiver (emergency button, alerts)
 
 // ---- colour maths (WCAG 2.x) ----
@@ -55,9 +61,23 @@ export function cssVars(settings) {
 }
 
 export function loadSettings() {
-  try { return normalizeSettings(JSON.parse(localStorage.getItem('cbm_ui'))); } catch { return { ...DEFAULTS }; }
+  try {
+    const raw = JSON.parse(localStorage.getItem('cbm_ui'));
+    const r = raw && typeof raw === 'object' ? raw : {};
+    if (!r.v) {
+      // Written before the navy palette existed. Only a phone still on the old defaults follows the new one.
+      const untouched = (r.theme ?? LEGACY_DEFAULTS.theme) === LEGACY_DEFAULTS.theme
+        && (r.accent ?? LEGACY_DEFAULTS.accent) === LEGACY_DEFAULTS.accent;
+      const next = normalizeSettings(untouched ? { ...r, theme: DEFAULTS.theme, accent: DEFAULTS.accent } : r);
+      saveSettings(next);
+      return next;
+    }
+    return normalizeSettings(r);
+  } catch { return { ...DEFAULTS }; }
 }
-export function saveSettings(s) { try { localStorage.setItem('cbm_ui', JSON.stringify(normalizeSettings(s))); } catch { /* private mode: ignore */ } }
+export function saveSettings(s) {
+  try { localStorage.setItem('cbm_ui', JSON.stringify({ ...normalizeSettings(s), v: SETTINGS_VERSION })); } catch { /* private mode: ignore */ }
+}
 
 export function applyTheme(settings) {
   const vars = cssVars(settings);

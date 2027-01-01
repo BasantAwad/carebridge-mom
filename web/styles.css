@@ -1,9 +1,9 @@
-/* Design tokens come from src/theme.js (CSS variables set on <html>). Fallbacks = light/green so first paint is never unstyled.
+/* Design tokens come from src/theme.js (CSS variables set on <html>). Fallbacks = navy/navy so first paint is never unstyled.
    8-point spacing grid. Minimum target 64px. See docs/DESIGN.md. */
 :root {
-  --bg:#f4f7f4; --card:#ffffff; --text:#14211a; --muted:#3d4a43; --line:#c9d3cc;
-  --ok:#095c34; --warn:#6b4100; --danger:#a8001c; --on-status:#ffffff;
-  --accent:#095c34; --on-accent:#ffffff; --accent-soft:#e6efeb; --shadow:0 6px 18px rgba(20,33,26,.12); --fs:20px;
+  --bg:#f7f3ec; --card:#ffffff; --text:#12203c; --muted:#454f68; --line:#ded7c9;
+  --ok:#0b5c34; --warn:#714411; --danger:#a8001c; --on-status:#ffffff;
+  --accent:#1b2e58; --on-accent:#ffffff; --accent-soft:#ecf0f6; --shadow:0 6px 18px rgba(18,32,60,.12); --fs:20px;
   --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s6:24px; --s8:32px; --r:24px;
 }
 * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
