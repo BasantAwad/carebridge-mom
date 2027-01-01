@@ -33,6 +33,7 @@ Status legend: ✅ done in scaffold · ⬜ todo
 - ✅ Diagnostics screen (server reachable, role, last sync, outbox, rejected, push, threshold review state) · ⬜ audit log viewer
 
 ## Phase 3 — Optional AI (only after P3-0 passes)
+- ✅ **Online medicine lookup** (server downloads/caches the CC0 `karem505/egyptian-drug-database` CSV; search-as-you-type in both add-medication screens; caregiver "same ingredient + same strength" list; prices dropped; Arabic names flagged as transliterations; silent fallback to free text when offline) · ✅ `tools/seed_medications.py` loads an initial list from a git-ignored local file (no schedules)
 - ✅ **P3-0 scoring harness** (`tools/eval_ocr.py`, tested; reports exact-match, abstain rate and *confident-error* rate, fails on any confident error by default; label template in `docs/eval/`) · ⬜ **P3-0 data**: ≥ 30 real photos (prescriptions, Omron M2 LCD, GLM-74 LCD) + ≥ 30 Egyptian-Arabic voice clips with ground truth; define pass bars (e.g. LCD digits exact-match ≥ 95% after HITL) *before* choosing models.
 - ⬜ Vision OCR → HITL confirm screen (Ollama + Qwen2.5-VL or PaddleOCR; compare)
 - ⬜ Voice: faster-whisper STT → intent router (regex first) → **template** answers from DB; Piper TTS

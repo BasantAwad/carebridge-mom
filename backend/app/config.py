@@ -29,6 +29,9 @@ class Settings:
     escalate_minutes: int = field(default_factory=lambda: int(os.getenv("CBM_ESCALATE_MINUTES", "15")))
     rate_limit_failures: int = field(default_factory=lambda: int(os.getenv("CBM_RATE_FAILURES", "10")))
     rate_limit_per_minute: int = field(default_factory=lambda: int(os.getenv("CBM_RATE_PER_MIN", "300")))
+    drug_db_url: str = field(default_factory=lambda: os.getenv("CBM_DRUG_DB_URL", "https://raw.githubusercontent.com/karem505/egyptian-drug-database/main/data/egyptian-drugs.csv"))
+    drug_db_cache: str = field(default_factory=lambda: os.getenv("CBM_DRUG_DB_CACHE", ""))  # empty => next to the SQLite file
+    drug_db_max_age_days: float = field(default_factory=lambda: float(os.getenv("CBM_DRUG_DB_MAX_AGE_DAYS", "30")))
     scheduler_enabled: bool = field(default_factory=lambda: os.getenv("CBM_SCHEDULER", "1") == "1")
 
 

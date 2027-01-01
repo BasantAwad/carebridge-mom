@@ -4,6 +4,7 @@ import { btn, h, tile, toast } from './dom.js';
 import { all } from './db.js';
 import { rejectedScreen } from './rejected.js';
 import { diagnosticsScreen } from './diagnostics.js';
+import { drugSuggester, alternativesScreen } from './drugs.js';
 import { DAY_KEYS, toggleDay } from './ui-logic.js';
 import { lineChart, series } from './chart.js';
 import { chip } from './dom.js';
@@ -54,6 +55,7 @@ export function caregiverApp({ show, home, setup }) {
               await postEvent('schedule', { id: s.schedule_id, medication_id: s.medication_id, scheduled_time_local: s.scheduled_time_local,
                 days_of_week: s.days_of_week, grace_period_minutes: s.grace_period_minutes, is_enabled: s.is_enabled ? 0 : 1 }); meds();
             }, 'small'))));
+        if (m.generic_ingredient) card.append(btn(T.altBtn, () => alternativesScreen({ show, back: meds, med: m }), 'small ghost'));
         if (m.approval_status === 'PENDING_CAREGIVER_REVIEW') {
           card.append(h('p', { className: 'badge', textContent: T.pendingReview }), h('div', { className: 'row' },
             btn(T.approve, async () => { await api(`/v1/medications/${m.medication_id}/review?decision=APPROVED`, { method: 'POST' }); meds(); }, 'green small'),
@@ -72,11 +74,16 @@ export function caregiverApp({ show, home, setup }) {
   function newMed() {
     const f = (id, ph, type = 'text') => h('input', { id, placeholder: ph, type });
     const name = f('n', 'الاسم'), str = f('s', 'التركيز'), how = f('i', 'طريقة الاستخدام'), stock = f('k', T.stock, 'number');
-    show(h('h1', { textContent: T.newMed }), name, str, how, stock, btn(T.save, async () => {
+    let chosen = null;
+    const srv = h('div', { className: 'sugg' });
+    const suggest = drugSuggester(srv, r => { chosen = r; name.value = r.name_en; });
+    name.oninput = () => { chosen = null; suggest(name.value); };
+    show(h('h1', { textContent: T.newMed }), name, srv, str, how, stock, btn(T.save, async () => {
       if (!name.value.trim() || !str.value.trim()) return;
       const id = uuid();
       await postEvent('medication', { id, name_en: name.value.trim(), name_ar: name.value.trim(), strength: str.value.trim(),
-        instructions_ar: how.value.trim() || '—', current_stock: Number(stock.value) || 30, is_active: 1 });
+        instructions_ar: how.value.trim() || '—', current_stock: Number(stock.value) || 30, is_active: 1,
+        generic_ingredient: chosen?.scientific_name || null });
       meds();
     }, 'green'), btn(T.back, meds));
   }

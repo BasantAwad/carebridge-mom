@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 import hmac
 from contextlib import asynccontextmanager
 from typing import Any, Literal
@@ -13,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from .config import Settings, get_settings
+from .drugsearch import DrugIndex, Unavailable
 from .db import connect
 from .scheduler import run_forever
 from . import push as webpush_mod
@@ -117,6 +119,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/v1/summary")
     def summary(days: int = 30, _: str = Depends(caregiver_only)):
         return build_summary(conn, max(1, min(days, 365)))
+
+    if settings.drug_db_cache:
+        drug_cache = settings.drug_db_cache
+    elif settings.db_path == ":memory:":
+        drug_cache = "/tmp/cbm-drugs.csv"
+    else:
+        drug_cache = str(Path(settings.db_path).parent / "drugs.csv")
+    drugs = DrugIndex(settings.drug_db_url, drug_cache, settings.drug_db_max_age_days)
+    app.state.drugs = drugs  # tests inject a fake fetcher here
+
+    def _drug_call(fn, *a):
+        try:
+            return {"results": fn(*a), "source": "karem505/egyptian-drug-database (CC0, unverified provenance)"}
+        except Unavailable:
+            raise HTTPException(503, "drug_lookup_unavailable")
+
+    @app.get("/v1/drugs/search")
+    def drug_search(q: str, limit: int = 8, _: str = Depends(auth)):
+        return _drug_call(lambda: app.state.drugs.search(q, limit))
+
+    @app.get("/v1/drugs/alternatives")
+    def drug_alternatives(scientific_name: str, exclude: str = "", limit: int = 12, _: str = Depends(auth)):
+        return _drug_call(lambda: app.state.drugs.alternatives(scientific_name, exclude, limit))
 
     @app.get("/v1/thresholds")
     def thresholds(_: str = Depends(auth)):

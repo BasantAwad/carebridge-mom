@@ -2,6 +2,9 @@
 
 > CareBridge Mom is a **family reminder and monitoring aid, not a medical device**. It never replaces the doctor's instructions. Every threshold below is a **default from SRAD v2.2 §3.5 and has NOT been signed off by a physician** (`clinician_signoff: false` in `shared/thresholds.default.json`). Before real use, the treating doctor must review this file and the thresholds, and the flag is flipped only after that.
 
+## Online medicine lookup is a typing aid only
+The lookup (`backend/app/drugsearch.py`) never feeds alerts, doses, schedules or interaction checks. Its dataset has no stated provenance (maintainer points users to the EDA for verification); Arabic names in it are machine transliterations; prices are dropped. "Same ingredient" results are filtered to the same strength when the name carries one, are labelled *not a prescribed substitute*, and are caregiver-only. Interaction rules and the catalog still ship empty.
+
 ## 1. Implemented thresholds (source: SRAD v2.2 §3.5)
 | Metric | Rule | Severity |
 |---|---|---|

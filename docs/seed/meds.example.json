@@ -1,0 +1,11 @@
+[
+  {
+    "_comment": "Fictional example. Copy to data/mom_meds.local.json (git-ignored) and fill from the real boxes. Only name_en and strength are required. Keys starting with _ are ignored.",
+    "name_en": "EXAMPLE-MED 10 MG",
+    "name_ar": "اسم عربي من العلبة",
+    "strength": "10 mg",
+    "generic_ingredient": "EXAMPLEIN (use the dataset's exact ingredient text so 'same ingredient' lookups work; leave out if unsure)",
+    "instructions_ar": "—",
+    "current_stock": 30
+  }
+]

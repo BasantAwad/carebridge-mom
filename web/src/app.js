@@ -11,6 +11,7 @@ import { caregiverApp } from './caregiver.js';
 import { enablePush } from './push.js';
 import { glucoseContextValid } from './util.js';
 import { searchCatalog } from './catalog.js';
+import { drugSuggester } from './drugs.js';
 import { classifyBP, classifyGlucose } from './thresholds.js';
 import { canLogDose, slotToUtcIso, takenToday } from './guard.js';
 import { cfg, flushOutbox, pullDown } from './sync.js';
@@ -172,8 +173,10 @@ async function addMedScreen() {
   const strength = h('input', { id: 'mstr', placeholder: 'التركيز (مثال: 5000 IU)' });
   const how = h('input', { id: 'mhow', placeholder: 'طريقة الاستخدام' });
   const sugg = h('div', { className: 'sugg' });
+  const srv = h('div', { className: 'sugg' });
+  const suggest = drugSuggester(srv, r => { chosen = { brand_en: r.name_en, generic: r.scientific_name }; name.value = r.name_en; });
   name.oninput = () => {
-    chosen = null;
+    chosen = null; suggest(name.value);
     sugg.replaceChildren(...searchCatalog(items, name.value).map(it => btn(`${it.brand_ar || it.brand_en} — ${it.generic}`, () => {
       chosen = it; name.value = it.brand_ar || it.brand_en; strength.value = (it.strengths || [])[0] || strength.value; sugg.replaceChildren();
     }, 'small')));
@@ -187,7 +190,7 @@ async function addMedScreen() {
       approval_status: 'PENDING_CAREGIVER_REVIEW', source_type: 'OTC_SELF_ADDED' }, 'medication');
     flushOutbox(); toast(T.medAdded); home();
   };
-  show(h('h1', { textContent: T.addMed }), name, sugg, strength, how, btn(T.save, save, 'green'), btn(T.back, home));
+  show(h('h1', { textContent: T.addMed }), name, sugg, srv, strength, how, btn(T.save, save, 'green'), btn(T.back, home));
 }
 
 function emergencyScreen() {
