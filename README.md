@@ -1,38 +1,63 @@
 # CareBridge Mom — رعاية ماما
 
-Free, open-source, offline-first **Egyptian-Arabic medication & vitals companion** for an elderly patient and her caregiver.
-Installable on **iPhone and Android/Samsung** as a PWA — no app store, no fees.
+A free, offline-first medication and vitals companion for an elderly parent and the family member looking after her. It installs on iPhone and Android as a PWA: no app store, no account, no fees.
 
-> ⚠️ Not a medical device. Thresholds are **unreviewed defaults** until a physician signs them off (`docs/SAFETY.md`).
+**Live:** https://basantawad.github.io/carebridge-mom/
 
-![Home](docs/screenshots/home-light.png) ![Dark, extra-large text](docs/screenshots/home-dark-xlarge.png) ![Appearance](docs/screenshots/appearance.png)
+I built it for my mother. She is Egyptian, she reads Arabic, and she is not going to learn a new app at 60. So the interface is Arabic-first and right-to-left, the text scales up to an extra-large size, and every button is one tap.
 
-## Status
-Baseline scaffold. Working: Arabic RTL PWA (due meds + double-dose guard, BP/glucose entry, SOS, add-OTC-pending-review, offline outbox sync), FastAPI backend (server-side severity, alerts, missed-dose detector, ntfy push), 154 passing tests (72 backend + 76 web) + a real-Chrome end-to-end smoke test.
-Also: caregiver screens, Web Push reminders, refill alerts, stale-phone alert, printable doctor summary, backups. Not yet done/verified: drug catalog + interaction rules, AI features (voice/photo), Docker + real iPhone/Samsung testing. See `docs/ROADMAP.md`.
+> Not a medical device. The thresholds shipped with it are unreviewed defaults until a doctor signs them off. See `docs/SAFETY.md`.
 
-## Quick start (dev)
+## What it does
+
+- **Due medications**, with a double-dose guard so a second tap cannot log a dose twice.
+- **Blood pressure and glucose** entry, with server-side severity so the phone cannot decide alone what counts as dangerous.
+- **SOS**, one button, straight to the caregiver.
+- **Offline first.** Everything works with no connection; entries queue and sync when the phone comes back.
+- **Caregiver screens**, push reminders, refill alerts, and an alert when the phone goes quiet.
+- **A printable summary** to take to the doctor.
+
+## Architecture
+
+```
+web/       PWA, no build step: vanilla JS, RTL Arabic, installable
+backend/   FastAPI: severity rules, alerts, missed-dose detection, push
+shared/    thresholds and golden test vectors, used by both sides
+tools/     backup, seeding, OCR evaluation, icon generation
+docs/      requirements, design, decisions, safety, roadmap
+```
+
+The thresholds live in `shared/` and are loaded by both the phone and the server, so the two can never disagree about what a reading means.
+
+## Running it
+
 ```bash
 # backend
-cd backend && pip install -r requirements-dev.txt && python -m pytest -q
-CBM_PATIENT_TOKEN=p CBM_CAREGIVER_TOKEN=c CBM_DB_PATH=../data/dev.sqlite3 uvicorn app.main:app_factory --factory --reload
-# web (no build step)
-cp ../shared/thresholds.default.json ../web/ && cd ../web && npm test && python3 -m http.server 5173
+cd backend
+pip install -r requirements-dev.txt
+python -m pytest -q
+CBM_PATIENT_TOKEN=p CBM_CAREGIVER_TOKEN=c CBM_DB_PATH=../data/dev.sqlite3 \
+  uvicorn app.main:app_factory --factory --reload
+
+# web, second terminal
+cp shared/thresholds.default.json web/
+cd web
+npm test
+python3 -m http.server 5173
 ```
-Open `http://localhost:5173`, Settings → server `http://localhost:8000`, token `p`. (CORS: set `CBM_CORS_ORIGINS=http://localhost:5173`.)
 
-## Docs (read in this order)
-0. `AI_PROGRESS.md` — current status, decisions, what is verified, next steps
-1. `AGENTS.md` — strict rules for any AI working here
-2. `docs/SRAD.md` — requirements & architecture v3
-3. `docs/DESIGN.md` — UI/UX system (read before touching the UI)
-3. `docs/DECISIONS.md` — why PWA, why free stack
-4. `docs/SAFETY.md` — clinical rules & open medical questions
-5. `docs/ROADMAP.md` — next tasks with acceptance criteria
-6. `docs/DEPLOY_FREE.md` — hosting + installing on the phones
-7. `docs/OPEN_QUESTIONS.md`
+Open `http://localhost:5173`, then Settings, point the server at `http://localhost:8000` with token `p`. Set `CBM_CORS_ORIGINS=http://localhost:5173` on the backend.
 
-## Layout
-`shared/` thresholds + golden vectors · `backend/` FastAPI · `web/` PWA · `tools/` · `docs/` · `.github/` CI + Pages
+## Status
 
-License: MIT
+Working and tested: the Arabic RTL PWA, medication scheduling with the double-dose guard, BP and glucose entry, SOS, offline outbox sync, the FastAPI backend with server-side severity and missed-dose detection, caregiver screens, Web Push, refill and stale-phone alerts, the printable summary, and backups. 154 tests (72 backend, 76 web), plus a real-Chrome end-to-end smoke test. CI and the Pages deploy are green.
+
+Not done: the drug catalog and interaction rules, the voice and photo features, and testing on a real iPhone and a real Samsung. `docs/ROADMAP.md` has the order.
+
+## Docs, in reading order
+
+`AI_PROGRESS.md` (status and decisions) → `AGENTS.md` (rules for anyone working in the repo) → `docs/SRAD.md` (requirements and architecture) → `docs/DESIGN.md` → `docs/DECISIONS.md` → `docs/SAFETY.md` → `docs/ROADMAP.md` → `docs/DEPLOY_FREE.md` → `docs/OPEN_QUESTIONS.md`
+
+## Licence
+
+MIT.
