@@ -8,6 +8,14 @@ from playwright.async_api import async_playwright
 
 SHOTS = Path("/tmp/cbm-shots"); SHOTS.mkdir(exist_ok=True)
 
+
+async def quiet_alarm(pg):
+    """The dose alarm rings whenever a dose is due and unlogged (ADR-008). Quiet it so a run that happens to fall
+    inside the ring window is not blocked by a full-screen layer."""
+    if await pg.locator(".alarm button.ghost").count():
+        await pg.locator(".alarm button.ghost").click()
+        await pg.wait_for_timeout(300)
+
 async def main():
     errs = []
     async with async_playwright() as p:
@@ -19,7 +27,7 @@ async def main():
         shot = lambda n: pg.screenshot(path=str(SHOTS / f"{n}.png"), full_page=True)
         await pg.goto("http://localhost:5173/")
         await pg.evaluate("localStorage.setItem('cbm_url','http://localhost:8000');localStorage.setItem('cbm_token','ptok')")
-        await pg.reload(); await pg.wait_for_selector("button.tile")
+        await pg.reload(); await pg.wait_for_selector("button.tile"); await quiet_alarm(pg)
         print("home tiles:", await pg.locator("button.tile").count()); await shot("01-home-light")
         await pg.get_by_text("مواعيد الدوا دلوقتي").first.click(); await pg.wait_for_selector(".card"); await shot("02-due")
         print("card:", await pg.locator(".card h2").first.inner_text())
@@ -49,17 +57,17 @@ async def main():
         await pg.get_by_role("button", name="حفظ").click(); await pg.get_by_role("button", name="أيوه، الرقم صح").click(); await pg.wait_for_timeout(1200)
         print("bp 190/100 ->", await pg.locator(".msg").inner_text(), "| toast:", await pg.locator("#toast.show").count()); await shot("07-reading")
         # all three text sizes: no horizontal overflow on home and appearance
-        await pg.get_by_role("button", name="رجوع").click(); await pg.wait_for_selector("button.tile")
+        await pg.get_by_role("button", name="رجوع").click(); await pg.wait_for_selector("button.tile"); await quiet_alarm(pg)
         for size, label in (("normal", "عادي"), ("large", "كبير"), ("xlarge", "كبير جدًا")):
             await pg.get_by_role("button", name="المظهر").click(); await pg.get_by_role("button", name=label, exact=True).click(); await pg.wait_for_timeout(200)
             ov_a = await pg.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
-            await pg.get_by_role("button", name="رجوع").click(); await pg.wait_for_selector("button.tile"); await pg.wait_for_timeout(200)
+            await pg.get_by_role("button", name="رجوع").click(); await pg.wait_for_selector("button.tile"); await quiet_alarm(pg); await pg.wait_for_timeout(200)
             ov_h = await pg.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
             await shot(f"09-home-{size}"); print(f"no overflow @{size}: appearance={ov_a} home={ov_h}")
         # a rejected record (inject; the client blocks implausible values before sending) -> link -> reason in Arabic -> clear
         await pg.evaluate("""() => new Promise(r => { const q = indexedDB.open('carebridge'); q.onsuccess = () => { const d = q.result; const t = d.transaction('rejected','readwrite');
           t.objectStore('rejected').put({id:'x1', entity:'health_measurement', reason:'rejected:out_of_physiological_range'}); t.oncomplete = r; }; })""")
-        await pg.reload(); await pg.wait_for_selector("button.tile")
+        await pg.reload(); await pg.wait_for_selector("button.tile"); await quiet_alarm(pg)
         await pg.locator("button.link.warn").click(); await pg.wait_for_selector(".card")
         print("rejected reason:", await pg.locator(".card .warn").first.inner_text()); await shot("10-rejected")
         await pg.get_by_role("button", name="مسح").click(); await pg.wait_for_timeout(300)
@@ -90,7 +98,7 @@ async def main():
         alts = await pg.locator(".card h2").all_inner_texts()
         print("alternatives:", alts[:4], "| all 3mg:", all("3" in a for a in alts)); await shot("15-alternatives")
         await pg.get_by_role("button", name="رجوع").click(); await pg.wait_for_selector(".card")  # back to meds list
-        await pg.get_by_role("button", name="رجوع").click(); await pg.wait_for_selector("button.tile")
+        await pg.get_by_role("button", name="رجوع").click(); await pg.wait_for_selector("button.tile"); await quiet_alarm(pg)
         await pg.get_by_role("button", name="حالة التطبيق").click(); await pg.wait_for_selector("table")
         print("diagnostics:", (await pg.locator("table").inner_text()).replace("\n", " ").replace("\t", ": ")); await shot("13-diagnostics")
         print("JS errors (non-404):", errs)

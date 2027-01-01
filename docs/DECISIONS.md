@@ -33,3 +33,22 @@ LLM/VLM/STT/TTS (Phase 3) run on the owner's PC via Ollama/faster-whisper/Piper.
 
 ## ADR-007 — No frontend framework, no build step
 Vanilla ES modules: fewer places for an AI to hallucinate APIs, no toolchain to break, trivially deployable to Pages.
+
+## ADR-008 — The dose alarm: local siren while open, push while closed
+A native alarm (`SCHEDULE_EXACT_ALARM`, full-screen intent) is not available to a PWA (ADR-002), so the alarm is two
+mechanisms behind one rule: **ring only for a dose that is due and not logged, and never record a dose by silencing it.**
+- **App open:** a 15 s local tick picks the due dose from `todaySlots` (`web/src/alarm-logic.js`), rings a WebAudio
+  two-tone siren with vibration, and covers the screen with an `alertdialog` (`web/src/alarm.js`). Sound is unlocked by
+  the first real gesture and the `AudioContext` is kept alive (`web/src/audio.js`): the only way round autoplay blocking.
+- **App closed:** Web Push with `{alarm:true, url:"./?dose=1", vibrate, requireInteraction}`. The OS plays its own
+  sound; `vibrate`/`requireInteraction` are honoured on Android and desktop Chrome and ignored on iOS. The service
+  worker also messages any open window so the in-app alarm rings without her tapping the notification.
+- **Silence:** logging the dose (on any device) or dismissing it for that slot. A dismissal is remembered for 24 h and
+  covers that one slot only, and writes no dose log: the dose stays overdue and visible on the home screen.
+- **Ring window: 30 minutes.** A dose that came due longer ago shows as overdue instead of ringing, so opening the app
+  at night never blasts an alarm for breakfast.
+- **Permission:** asked as a card on the home screen, in Arabic, only once she has a dose time to be reminded about
+  (never on first load); «مش دلوقتي» snoozes the question for 3 days. Never asked on the caregiver phone.
+- **Cost:** no new dependency, no schema change (`logged_via` stays `BIG_BUTTON`; the CHECK constraint is unchanged).
+- **Known limit (README table):** the notification sound is the phone's, silent mode still wins, and a closed PWA
+  cannot ring at all without the push. The caregiver alert and the always-visible due list remain the safety net.

@@ -10,13 +10,42 @@ I built it for my mother. She is Egyptian, she reads Arabic, and she is not goin
 
 ## What it does
 
-- **Due medications**, with a double-dose guard so a second tap cannot log a dose twice.
+- **Due medications**, with a double-dose guard so a second tap cannot log a dose twice, and a **dose alarm** that rings when a dose's time arrives and it is not logged (see below).
 - **Blood pressure and glucose** entry, with server-side severity so the phone cannot decide alone what counts as dangerous.
 - **SOS**, one button, straight to the caregiver. It only says it was delivered when the server answered; with no connection it tells her to call instead.
 - **Offline first.** Doses and readings work with no connection and queue until the phone is back. The caregiver screens need a connection and say so rather than showing an empty alert list.
 - **Caregiver screens**, push reminders, refill alerts, and an alert when the phone goes quiet.
 - **Reading history** for both roles, so an alert saying "open the app to review the reading" leads somewhere.
 - **A printable summary** to take to the doctor.
+
+## Alarms: what actually rings where
+
+A browser cannot ring a phone the way a native app can, so here is exactly what the alarm does on each platform
+instead of a promise it cannot keep.
+
+**App open, any platform.** At the dose time, if that dose is not logged, the phone plays a two-tone siren, vibrates
+where the platform allows it, and covers the screen with the alarm in the danger colour. Two buttons only:
+«خدت الدوا» records the dose, «اسكت دلوقتي» stops the sound and records nothing. It also stops by itself if the dose
+gets logged somewhere else (the caregiver's phone, another tab). A dose already recorded never rings. Sound needs one
+real tap on the app after it loads, because browsers block audio until then; after that tap the sound stays unlocked
+for the rest of the session.
+
+**App closed.** The server sends a Web Push at the dose time and the payload opens the dose screen. That notification
+is the phone's own, and it behaves like every other notification on that phone:
+
+| | App open | App closed / phone locked |
+|---|---|---|
+| **Android**, Chrome, installed | siren, vibration, full-screen alarm | notification with the system sound and vibration, kept on screen; tapping it opens the alarm screen, which then rings |
+| **iPhone**, installed to the Home Screen (iOS 16.4+) | siren, full-screen alarm (no vibration: iOS gives the web no vibration API) | notification with the default iOS sound; **the silent switch and Focus mute it**; tapping it opens the app and the alarm rings |
+| **Desktop browser** | siren, full-screen alarm | system notification, while the browser is running |
+
+What no PWA can do on any platform: choose the notification sound (the phone plays its own), override silent mode or
+Do Not Disturb, ring while the phone is off, or guarantee the exact second (background tabs are throttled, so an alarm
+can land up to about a minute late).
+
+What the app does about that gap: the server marks an unlogged dose `MISSED` and alerts the caregiver, the due list is
+always on the home screen, and the alarm rings when she reopens the app if the dose is still inside the 30-minute ring
+window. Older doses show as overdue rather than ringing.
 
 ## Architecture
 
@@ -51,9 +80,9 @@ Open `http://localhost:5173`, then Settings, point the server at `http://localho
 
 ## Status
 
-Working and tested: the Arabic RTL PWA, medication scheduling with the double-dose guard, BP and glucose entry, SOS, offline outbox sync, the FastAPI backend with server-side severity and missed-dose detection, caregiver screens, Web Push, refill and stale-phone alerts, the printable summary, and backups. 157 tests (78 backend, 79 web), plus a real-Chrome end-to-end smoke test. CI and the Pages deploy are green.
+Working and tested: the Arabic RTL PWA, medication scheduling with the double-dose guard, the dose alarm (local siren while open, Web Push while closed), BP and glucose entry, SOS, offline outbox sync, the FastAPI backend with server-side severity and missed-dose detection, caregiver screens, Web Push, refill and stale-phone alerts, the printable summary, and backups. 182 tests (82 backend, 100 web), plus a real-Chrome end-to-end smoke test. CI and the Pages deploy are green.
 
-Not done: the drug catalog and interaction rules, the voice and photo features, and testing on a real iPhone and a real Samsung. `docs/ROADMAP.md` has the order.
+Not done: the drug catalog and interaction rules, the voice and photo features, and testing on a real iPhone and a real Samsung. The alarm is verified in code and in tests, **not yet on her actual phones**: see `docs/OPEN_QUESTIONS.md`. `docs/ROADMAP.md` has the order.
 
 ## Docs, in reading order
 

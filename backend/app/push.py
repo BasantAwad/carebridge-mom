@@ -2,6 +2,10 @@
 
 PRIVACY: payloads are generic Arabic text only (no drug names, no values).
 Library API verified against installed pywebpush: webpush(subscription_info, data, vapid_private_key, vapid_claims).
+
+A dose alarm is still a notification, not a ringtone: a web page cannot choose the sound the phone plays. What the
+alarm flag buys is the dose screen on tap, the OS vibration where the platform supports it, and a notification the
+system keeps on screen (Android/desktop). The siren itself comes from the app once it is open. See README.
 """
 from __future__ import annotations
 
@@ -13,6 +17,18 @@ from .config import Settings
 
 log = logging.getLogger("carebridge.push")
 
+# The app rings its own alarm when it opens with this flag; the SW also messages any window that is already open.
+DOSE_URL = "./?dose=1"
+ALARM_VIBRATE = [500, 200, 500, 200, 500, 200, 900]
+
+
+def reminder_payload(title: str, body: str, url: str = "./", alarm: bool = False) -> dict:
+    """The JSON the service worker receives. `alarm` marks a dose reminder that should open the alarm screen."""
+    payload: dict = {"title": title, "body": body, "url": url}
+    if alarm:
+        payload.update({"alarm": True, "tag": "cbm-alarm", "requireInteraction": True, "vibrate": ALARM_VIBRATE})
+    return payload
+
 
 def configured(s: Settings) -> bool:
     return bool(s.vapid_public_key and s.vapid_private_key and s.vapid_subject)
@@ -23,17 +39,18 @@ def _vapid(s: Settings):
     return Vapid.from_pem(s.vapid_private_key.replace("\\n", "\n").encode())
 
 
-def send_to_patient(conn: sqlite3.Connection, s: Settings, title: str, body: str, url: str = "./") -> int:
+def send_to_patient(conn: sqlite3.Connection, s: Settings, title: str, body: str, url: str = "./", alarm: bool = False) -> int:
     """Returns number of subscriptions delivered. Never raises. Drops subscriptions the push service says are gone."""
     if not configured(s):
         return 0
     from pywebpush import WebPushException, webpush
+    data = json.dumps(reminder_payload(title, body, url, alarm), ensure_ascii=False)
     sent = 0
     for sub in conn.execute("SELECT endpoint,p256dh,auth FROM push_subscriptions").fetchall():
         try:
             webpush(
                 subscription_info={"endpoint": sub["endpoint"], "keys": {"p256dh": sub["p256dh"], "auth": sub["auth"]}},
-                data=json.dumps({"title": title, "body": body, "url": url}, ensure_ascii=False),
+                data=data,
                 vapid_private_key=_vapid(s), vapid_claims={"sub": s.vapid_subject}, ttl=900,
             )
             sent += 1
@@ -46,3 +63,8 @@ def send_to_patient(conn: sqlite3.Connection, s: Settings, title: str, body: str
         except Exception as e:  # noqa: BLE001
             log.error("web push error: %s", e)
     return sent
+
+
+def send_dose_alarm(conn: sqlite3.Connection, s: Settings, title: str, body: str) -> int:
+    """A dose-time push: same delivery, but the payload opens the dose screen and asks for vibration."""
+    return send_to_patient(conn, s, title, body, DOSE_URL, True)

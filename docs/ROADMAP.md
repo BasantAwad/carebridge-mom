@@ -21,6 +21,7 @@ Status legend: ✅ done in scaffold · ⬜ todo
 - ✅ **P1-7 Polling fallback** (60 s while app is open) · note: a closed PWA cannot poll; caregiver relies on ntfy push
 - ✅ **P1-8 Backups**: `tools/backup.py` (tested) + cron/restore notes in its docstring
 - ✅ **UI redesign** (themes, accents, text sizes, greeting, progress ring, celebration, empty states) — see docs/DESIGN.md · ⬜ test on real phones at the 3 text sizes
+- ✅ **P1-10 Dose alarm** — rings (siren + vibration + full-screen screen) when a dose's time arrives and that dose is not logged; stops on log or dismiss; Web Push at T+0 opens the dose screen when the app is closed; permission asked in Arabic once she has a dose time; platform limits documented in the README (ADR-008) · ⬜ **not yet verified on a real iPhone or Samsung** (silent switch, notification sound, battery optimisation)
 - ✅ **P1-9 Real icons** committed in `web/icons/` (own artwork, `tools/make_icons.py`); screenshots in docs/screenshots · ⬜ check how they look on a real home screen
 - ✅ **Extras added**: stale-phone alert (dead-man's switch), read-aloud via device TTS (`speechSynthesis`), tap chime + vibration, printable doctor summary, `/v1/summary` with 14-vs-14 trajectory (heuristic)
 

@@ -99,7 +99,12 @@ def send_reminders(conn: sqlite3.Connection, settings: Settings, now_utc: dateti
             if cur.rowcount == 0:
                 continue  # already sent
             title, body = ("ميعاد الدوا", "افتحي رعاية ماما وسجّلي الدوا") if off == 0 else ("افتكري الدوا", "لسه ما سجلتيش الدوا")
-            push.send_to_patient(conn, settings, title, body)
+            # T+0 is the dose alarm: it opens the dose screen and asks the OS to vibrate. T+15 stays a quiet nudge,
+            # because a second alarm for the same dose trains her to ignore both.
+            if off == 0:
+                push.send_dose_alarm(conn, settings, title, body)
+            else:
+                push.send_to_patient(conn, settings, title, body)
             sent += 1
     return sent
 

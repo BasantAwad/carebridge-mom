@@ -21,5 +21,7 @@
 - [ ] Arabic voice for read-aloud exists on mom's phone?
 - [ ] Docker image/compose in this repo have **not** been built or run yet (no Docker daemon during scaffolding).
 - [ ] PWA not yet tested on a real iPhone or Samsung device.
+- [ ] Dose alarm on the real phones (ADR-008): does the siren play after one tap on her iPhone, does the Android notification vibrate with the app closed, and does iOS silent mode mute the T+0 push as the README says?
+- [ ] Does her phone keep the app's timers running in the background long enough for a late alarm, or does it need the push (Samsung One UI battery optimisation)?
 - [ ] Chart axis labels are 13 px (caregiver only); confirm legibility on the real phone.
 - [ ] ntfy `Title` RFC-2047 header for Arabic: verify rendering on both phones.

@@ -5,6 +5,9 @@
   --ok:#0b5c34; --warn:#714411; --danger:#a8001c; --on-status:#ffffff;
   --accent:#1b2e58; --on-accent:#ffffff; --accent-soft:#ecf0f6; --shadow:0 6px 18px rgba(18,32,60,.12); --fs:20px;
   --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s6:24px; --s8:32px; --r:24px;
+  /* The alarm is the one surface that does not follow the theme: it must look and read the same on every phone,
+     and a dark theme's danger colour is a soft pink. This pair is the tested AAA one (7.8:1). */
+  --alarm-bg:#a8001c; --alarm-on:#ffffff;
 }
 * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
 html { background:var(--bg); }
@@ -86,6 +89,22 @@ input::placeholder { color:var(--muted); }
 /* tables (doctor summary) */
 table { width:100%; border-collapse:collapse; background:var(--card); } td { border:2px solid var(--line); padding:var(--s2) var(--s3); }
 .small-note { font-size:.8em; color:var(--muted); }
+
+/* the dose alarm: full screen in the danger colour, so it cannot be mistaken for another card or a toast */
+.alarm { position:fixed; inset:0; z-index:100; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:var(--s4);
+  padding:max(var(--s6),env(safe-area-inset-top)) var(--s6) max(var(--s6),env(safe-area-inset-bottom));
+  background:var(--alarm-bg); color:var(--alarm-on); text-align:center; }
+.alarm-kicker { font-weight:800; font-size:1.1em; }
+.alarm-time { font-size:3.2em; font-weight:800; line-height:1; font-variant-numeric:tabular-nums; animation:alarmPulse 1.4s ease-in-out infinite; }
+.alarm-med { font-size:1.4em; font-weight:800; }
+.alarm-hint { font-weight:700; }
+.alarm button.big { width:100%; max-width:520px; }
+.alarm button.big.green { background:var(--alarm-on); color:var(--alarm-bg); }   /* the same pair, inverted */
+.alarm button.big.ghost { background:transparent; color:var(--alarm-on); border-color:var(--alarm-on); }
+@keyframes alarmPulse { 0%,100% { opacity:1; } 50% { opacity:.5; } }
+
+/* the notification question: a card she can answer, not a modal that blocks the app */
+.card.ask { border-color:var(--accent); }
 
 /* a11y */
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline:4px solid var(--accent); outline-offset:3px; }

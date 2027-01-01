@@ -161,7 +161,7 @@ def test_reminders_sent_once_per_offset(env, monkeypatch):
     client, app, s, _ = env
     pushed = []
     monkeypatch.setattr(push_mod, "configured", lambda st: True)
-    monkeypatch.setattr(push_mod, "send_to_patient", lambda c, st, t, b, url="./": pushed.append(t) or 1)
+    monkeypatch.setattr(push_mod, "send_to_patient", lambda c, st, t, b, url="./", alarm=False: pushed.append(t) or 1)
     _seed(app.state.conn)
     t0 = datetime(2026, 1, 5, 6, 1, tzinfo=timezone.utc)  # 08:01 Cairo, slot 08:00
     assert send_reminders(app.state.conn, s, t0) == 1
@@ -169,6 +169,19 @@ def test_reminders_sent_once_per_offset(env, monkeypatch):
     assert send_reminders(app.state.conn, s, t0 + timedelta(minutes=15)) == 1  # T+15
     assert pushed == ["ميعاد الدوا", "افتكري الدوا"]
     assert send_reminders(app.state.conn, s, t0 + timedelta(hours=3)) == 0  # too late: no stale reminders
+
+
+def test_first_reminder_carries_the_alarm_second_does_not(env, monkeypatch):
+    """T+0 is the dose alarm (opens the dose screen, asks for vibration); T+15 is a quiet nudge."""
+    client, app, s, _ = env
+    calls = []
+    monkeypatch.setattr(push_mod, "configured", lambda st: True)
+    monkeypatch.setattr(push_mod, "send_to_patient",
+                        lambda c, st, t, b, url="./", alarm=False: calls.append((url, alarm)) or 1)
+    _seed(app.state.conn)
+    send_reminders(app.state.conn, s, datetime(2026, 1, 5, 6, 1, tzinfo=timezone.utc))    # T+0
+    send_reminders(app.state.conn, s, datetime(2026, 1, 5, 6, 16, tzinfo=timezone.utc))   # T+15
+    assert calls == [("./?dose=1", True), ("./", False)]
 
 
 def test_no_reminder_after_dose_taken(env, monkeypatch):

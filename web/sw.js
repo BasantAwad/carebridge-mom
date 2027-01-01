@@ -1,7 +1,8 @@
 // App-shell cache: the UI opens with no network. API calls are NEVER cached (health data freshness).
-const CACHE = 'cbm-shell-v8';
+const CACHE = 'cbm-shell-v9';
 const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'thresholds.default.json', 'drug_catalog.json',
-  'src/app.js', 'src/api.js', 'src/appearance.js', 'src/catalog.js', 'src/dom.js', 'src/icons.js', 'src/theme.js', 'src/ui-logic.js', 'src/caregiver.js', 'src/db.js', 'src/guard.js', 'src/i18n.js', 'src/push.js',
+  'src/app.js', 'src/api.js', 'src/appearance.js', 'src/alarm.js', 'src/alarm-logic.js', 'src/audio.js', 'src/catalog.js',
+  'src/dom.js', 'src/icons.js', 'src/theme.js', 'src/ui-logic.js', 'src/caregiver.js', 'src/db.js', 'src/guard.js', 'src/i18n.js', 'src/push.js',
   'src/speech.js', 'src/sync.js', 'src/thresholds.js', 'src/util.js', 'src/chart.js', 'src/rejected.js', 'src/diagnostics.js', 'src/drugs.js', 'src/readings.js'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
@@ -14,12 +15,32 @@ self.addEventListener('fetch', e => {
 });
 
 // Web Push (reminders). Payload is generic text only; iOS requires every push to show a notification.
+// A dose alarm (payload.alarm) also asks the OS to keep the notification on screen and to vibrate where that is
+// supported. A web page cannot choose the notification sound: the phone plays its own, and silent mode still wins.
+const ALARM_VIBRATE = [500, 200, 500, 200, 500, 200, 900];
+
 self.addEventListener('push', e => {
   let d = { title: 'رعاية ماما', body: '' };
   try { d = { ...d, ...e.data.json() }; } catch { /* keep defaults */ }
-  e.waitUntil(self.registration.showNotification(d.title, { body: d.body, dir: 'rtl', lang: 'ar-EG', tag: 'cbm-reminder', renotify: true, data: { url: d.url || './' } }));
+  const alarm = !!d.alarm;
+  const opts = {
+    body: d.body, dir: 'rtl', lang: 'ar-EG', tag: alarm ? 'cbm-alarm' : 'cbm-reminder', renotify: true,
+    silent: false, data: { url: d.url || './', alarm },
+  };
+  if (alarm) { opts.requireInteraction = true; opts.vibrate = ALARM_VIBRATE; }
+  e.waitUntil(Promise.all([
+    self.registration.showNotification(d.title, opts),
+    // If the app is already open somewhere, ring inside it too: a notification alone is what she misses.
+    alarm ? self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      .then(cs => cs.forEach(c => c.postMessage({ type: 'cbm-dose-alarm' }))) : Promise.resolve(),
+  ]));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(cs => cs.length ? cs[0].focus() : self.clients.openWindow(e.notification.data?.url || './')));
+  const url = e.notification.data?.url || './', alarm = !!e.notification.data?.alarm;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
+    const open = cs[0];
+    if (open) { if (alarm) open.postMessage({ type: 'cbm-dose-alarm' }); return open.focus(); }
+    return self.clients.openWindow(url);
+  }));
 });

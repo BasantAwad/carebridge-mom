@@ -4,6 +4,7 @@ import { btn, h } from './dom.js';
 import { all } from './db.js';
 import { cfg } from './sync.js';
 import { ageText } from './ui-logic.js';
+import { audioReady } from './audio.js';
 
 async function pushState() {
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) return T.pushNA;
@@ -21,7 +22,9 @@ export async function diagnosticsScreen({ show, back }) {
     [T.diagLastSync, ageText(localStorage.getItem('cbm_last_sync'), Date.now(), T)],
     [T.diagOutbox, String((await all('outbox')).length)],
     [T.diagRejected, String((await all('rejected')).length)],
-    [T.diagPush, await pushState()]];
+    [T.diagPush, await pushState()],
+    // "needs one tap" is the honest state after a fresh load: browsers keep sound locked until she touches the app.
+    [T.diagAlarm, audioReady() ? T.alarmReady : T.alarmNeedsTap]];
   try { const t = JSON.parse(localStorage.getItem('cbm_thr') || 'null'); if (t) rows.push([T.diagThr, t.clinician_signoff ? T.thrReviewed : T.thrUnreviewed]); } catch { /* ignore */ }
   show(h('h1', { textContent: T.diag }),
     h('table', {}, ...rows.map(([a, b]) => h('tr', {}, h('td', { textContent: a }), h('td', { textContent: b })))),

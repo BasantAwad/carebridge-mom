@@ -8,7 +8,10 @@ import { all, enqueue, uuid, writeAndQueue } from './db.js';
 import { chime, speak } from './speech.js';
 import { getMe } from './api.js';
 import { caregiverApp } from './caregiver.js';
-import { enablePush } from './push.js';
+import { enablePush, askNotificationPermission, permissionState } from './push.js';
+import { NOTIFY_SNOOZE_DAYS, dismissedKeys, dismissSlot, dueAlarm, shouldAskNotifications, slotKey } from './alarm-logic.js';
+import { alarmOverlay, startAlarm, stopAlarm } from './alarm.js';
+import { installAudioUnlock } from './audio.js';
 import { glucoseContextValid } from './util.js';
 import { searchCatalog } from './catalog.js';
 import { drugSuggester } from './drugs.js';
@@ -26,6 +29,75 @@ let thresholds;
 const show = (...nodes) => { screen = 'other'; root.replaceChildren(...nodes); };
 let role = localStorage.getItem('cbm_role') || 'PATIENT';
 let screen = 'home';
+
+// ---- the dose alarm (docs/DECISIONS.md ADR-008) ----
+const ALARM_DISMISSED = 'cbm_alarm_dismissed', NOTIF_SNOOZE = 'cbm_notif_snooze';
+const readJSON = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch { return d; } };
+let ringingKey = null, ringingEl = null;
+
+/** Rings when a dose's time has arrived and it is not logged. Runs on a timer, on focus, and on a push from the server. */
+async function checkAlarm() {
+  if (role !== 'PATIENT') return;   // the caregiver's phone never rings for her mother's dose
+  const now = new Date();
+  const [meds, scheds, logs] = await Promise.all([all('medications'), all('schedules'), all('dose_logs')]);
+  const slots = todaySlots(meds, scheds, logs, now);
+  if (ringingKey) {
+    // The dose was logged somewhere else (she logged it, or the caregiver tapped "ماما خدت الدوا"): stop and stay quiet.
+    if (!slots.some(s => slotKey(s) === ringingKey && s.status === 'PENDING')) closeAlarm();
+    return;
+  }
+  const slot = dueAlarm(slots, now, { dismissed: dismissedKeys(readJSON(ALARM_DISMISSED, []), now) });
+  if (slot) ringDose(slot);
+}
+
+function ringDose(slot) {
+  ringingKey = slotKey(slot);
+  startAlarm();
+  ringingEl = alarmOverlay(slot, { onTaken: () => takeFromAlarm(slot), onDismiss: () => dismissAlarm(slot) });
+}
+
+/** Record the dose from the alarm screen. Same event as the due screen: one slot, resolved once. */
+async function takeFromAlarm(slot) {
+  closeAlarm();
+  await writeAndQueue('dose_logs', { id: uuid(), schedule_id: slot.schedule.schedule_id, medication_id: slot.med.medication_id,
+    scheduled_datetime_utc: slot.slotUtc, action_datetime_utc: new Date().toISOString(), status: 'TAKEN', logged_via: 'BIG_BUTTON' }, 'dose_log');
+  flushOutbox(); toast(T.doseOk); home();
+  checkAlarm();          // two doses can fall due together: ring the next one now instead of waiting for the tick
+}
+
+/** Quiet it without recording anything: the dose stays unlogged and shows as overdue on the home screen. */
+function dismissAlarm(slot) {
+  try { localStorage.setItem(ALARM_DISMISSED, JSON.stringify(dismissSlot(readJSON(ALARM_DISMISSED, []), slot))); }
+  catch { /* storage unavailable: it may ring again, which is safer than never ringing */ }
+  closeAlarm(); toast(T.alarmDismissed);
+  checkAlarm();          // another dose may already be due; dismissing this one must not hide it
+}
+
+function closeAlarm() {
+  stopAlarm();
+  ringingEl?.remove(); ringingEl = null; ringingKey = null;
+}
+
+/** The permission question, asked only when she has a dose time for it to remind her about. Never on first load. */
+function notifyCard(slots) {
+  const snoozedUntil = Number(localStorage.getItem(NOTIF_SNOOZE) || 0);
+  if (!shouldAskNotifications({ permission: permissionState(), slotCount: slots.length, snoozedUntil, role }, new Date())) return '';
+  return h('div', { className: 'card ask' },
+    h('h2', { textContent: T.notifAskTitle }),
+    h('p', { className: 'muted', textContent: T.notifAskBody }),
+    btn(T.notifAskYes, async () => {
+      const p = await askNotificationPermission();
+      if (p !== 'granted') { toast(p === 'unsupported' ? T.notifUnsupported : T.notifDenied, 7000); home(); return; }
+      let r = 'FAILED';
+      try { r = await enablePush(); } catch { r = 'FAILED'; }
+      toast(r === 'OK' ? T.notifOn : r === 'UNSUPPORTED' ? T.notifIosInstall : T.pushFail, 9000);
+      home();
+    }, ''),
+    btn(T.notifAskNo, () => {
+      try { localStorage.setItem(NOTIF_SNOOZE, String(Date.now() + NOTIFY_SNOOZE_DAYS * 864e5)); } catch { /* ignore */ }
+      home();
+    }, 'ghost'));
+}
 
 async function loadThresholds() {
   // Server copy wins (single clinical source, may be physician-reviewed); cache it; fall back to cache, then the bundled default.
@@ -73,6 +145,7 @@ async function home() {
     h('div', { className: 'header' }, h('h1', { textContent: greeting(localHour(now), settings.name) }), h('p', { className: 'date', textContent: date })),
     rejected.length ? h('button', { className: 'link warn', textContent: T.rejectedNote, onclick: () => rejectedScreen({ show, back: home }) }) : '',
     top,
+    notifyCard(slots),
     h('div', { className: 'tiles' },
       tile('pill', T.dueNow, dueScreen, 'primary wide'),
       tile('plus', T.addMed, () => addMedScreen()),
@@ -250,6 +323,12 @@ async function detectRole() {
 }
 
 addEventListener('online', () => { flushOutbox(); refreshData(); });
+// The alarm tick: a dose's time arriving is checked locally every 15 s while the app is open, and immediately when
+// she comes back to it or the server pushes. Cheap: three small IndexedDB reads.
+installAudioUnlock();   // the first real tap unlocks sound for the rest of the session
+setInterval(checkAlarm, 15000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkAlarm(); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data?.type === 'cbm-dose-alarm') checkAlarm(); });
 // While the app is open: refresh data and (caregiver) the alert badge. Also acts as the patient heartbeat for the stale-device alert.
 setInterval(() => {
   if (document.visibilityState !== 'visible') return;
@@ -261,3 +340,4 @@ await loadThresholds();
 await detectRole();
 home();
 flushOutbox(); refreshData();
+checkAlarm();   // catch up: a dose that came due while the app was closed (inside the ring window) rings now
