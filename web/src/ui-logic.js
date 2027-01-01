@@ -42,20 +42,25 @@ export function progress(slots) {
   return { total, taken, allDone: total > 0 && slots.every(s => s.status !== 'PENDING') && taken === total };
 }
 
-/** Next thing to do: first pending slot not yet due; otherwise the most recent overdue pending slot. */
+/** Next thing to do: the OLDEST dose still pending and overdue, otherwise the next one coming.
+ * Showing the next dose while an earlier one is unlogged hides the dose she actually missed. */
 export function nextDue(slots, now = new Date()) {
   const nowMin = localMinutes(now), pending = slots.filter(s => s.status === 'PENDING');
+  const overdue = pending.find(s => s.minutes < nowMin);   // slots arrive sorted by time: oldest first
+  if (overdue) return { slot: overdue, overdue: true };
   const upcoming = pending.find(s => s.minutes >= nowMin);
-  if (upcoming) return { slot: upcoming, overdue: false };
-  const late = pending.at(-1);
-  return late ? { slot: late, overdue: true } : null;
+  return upcoming ? { slot: upcoming, overdue: false } : null;
 }
+
+/** Did the SOS actually leave the phone? "Sent" may only be said when the outbox is empty afterwards. */
+export const sosDelivered = r => !!(r && r.sent > 0 && !r.pending && !r.offline && !r.status);
 
 /** Maps a server rejection code ("rejected:<reason>[:detail]") to plain Arabic. Unknown codes get a generic line (never raw codes to the patient). */
 const REJECT_AR = {
   out_of_physiological_range: 'القراءة خارج الحدود المنطقية', missing_diastolic: 'ناقص الرقم الصغير في الضغط', bad_metric: 'نوع القياس مش معروف',
   slot_already_resolved: 'الجرعة دي اتسجلت قبل كده', patient_cannot_edit_existing_medication: 'تعديل الدواء من ابنك بس', caregiver_only: 'ده من ابنك بس',
   unknown_medication: 'الدواء ده مش موجود', bad_time: 'الميعاد مش مظبوط', unknown_entity: 'نوع غير معروف', missing_field: 'بيانات ناقصة',
+  too_early: 'لسه ميعاد الجرعة دي ما جاش', bad_slot_time: 'ميعاد الجرعة مش مفهوم', duplicate_slot: 'الجرعة دي مسجلة قبل كده',
 };
 export const rejectReasonAr = code => REJECT_AR[String(code || '').split(':')[1]] || 'السيرفر ما قبلش التسجيل';
 

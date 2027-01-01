@@ -4,6 +4,7 @@ import { btn, h, tile, toast } from './dom.js';
 import { all } from './db.js';
 import { rejectedScreen } from './rejected.js';
 import { diagnosticsScreen } from './diagnostics.js';
+import { readingsScreen } from './readings.js';
 import { drugSuggester, alternativesScreen } from './drugs.js';
 import { DAY_KEYS, toggleDay } from './ui-logic.js';
 import { lineChart, series } from './chart.js';
@@ -17,17 +18,34 @@ export function caregiverApp({ show, home, setup }) {
   const fail = e => show(h('h1', { textContent: T.loadFail }), h('p', { textContent: String(e.message || e) }), btn(T.back, menu));
 
   async function menu() {
-    let n = 0, signoff = true;
-    try { n = (await api('/v1/alerts/unacknowledged')).length; signoff = (await api('/v1/me')).clinician_signoff; } catch { /* shown on entry */ }
+    let n = null, signoff = true, offline = false;
+    try { n = (await api('/v1/alerts/unacknowledged')).length; signoff = (await api('/v1/me')).clinician_signoff; } catch { offline = true; }
     const rej = (await all('rejected').catch(() => [])).length;
     show(h('h1', { textContent: T.appName }),
+      // "no alerts" and "cannot reach the server" must not look the same
+      offline ? h('p', { className: 'warn', textContent: T.loadFail }) : '',
       signoff ? '' : h('p', { className: 'warn', textContent: T.signoffWarn }),
       h('div', { className: 'tiles' },
         tile('bell', T.alerts, alerts, n ? 'danger wide' : 'wide', n ? String(n) : ''),
         tile('pill', T.medsAndSchedules, meds), tile('file', T.doctorSummary, () => summary()),
+        tile('pulse', T.readings, () => readingsScreen({ show, back: menu }), 'wide'),
         rej ? tile('alert', T.rejectedTitle, () => rejectedScreen({ show, back: menu }), 'wide', String(rej)) : ''),
       h('button', { className: 'link', textContent: T.diag, onclick: () => diagnosticsScreen({ show, back: menu }) }),
       h('button', { className: 'link', textContent: T.setup, onclick: setup }));
+  }
+
+  /** The caregiver gave (or saw) a dose the app already wrote off: record it instead of leaving a false MISSED. */
+  async function markTaken(a) {
+    try {
+      const since = new Date(Date.now() - 7 * 864e5).toISOString();
+      const logs = await api(`/v1/dose-logs?since_utc=${encodeURIComponent(since)}`);
+      const row = logs.find(l => l.dose_log_id === a.reference_id);
+      if (!row) { toast(T.loadFail); return; }
+      const r = await postEvent('dose_log', { id: uuid(), schedule_id: row.schedule_id, medication_id: row.medication_id,
+        scheduled_datetime_utc: row.scheduled_datetime_utc, action_datetime_utc: new Date().toISOString(),
+        status: 'TAKEN', logged_via: 'CAREGIVER_REMOTE' });
+      toast(String(r).startsWith('applied') ? T.savedOk : T.loadFail); alerts();
+    } catch { toast(T.loadFail); }
   }
 
   async function alerts() {
@@ -36,7 +54,10 @@ export function caregiverApp({ show, home, setup }) {
       show(h('h1', { textContent: T.alerts }), ...(list.length ? list.map(a => h('div', { className: 'card' },
         h('h2', { textContent: a.title_ar, className: a.severity === 'CRITICAL' ? 'warn' : '' }), h('p', { textContent: a.body_ar }),
         h('p', { textContent: new Date(a.triggered_at_utc).toLocaleString('ar-EG') }),
-        btn(T.ack, async () => { await api(`/v1/alerts/${a.alert_id}/ack`, { method: 'POST' }); alerts(); }, 'green small'))) : [h('p', { textContent: T.noAlerts })]),
+        h('div', { className: 'row' },
+          /^(CRITICAL|WARNING)_(BP|GLUCOSE)$/.test(a.alert_type || '') ? btn(T.showReading, () => readingsScreen({ show, back: alerts }), 'small ghost') : '',
+          /^(MISSED|SKIPPED)_DOSE$/.test(a.alert_type || '') ? btn(T.cgMarkTaken, () => markTaken(a), 'green small') : '', 
+          btn(T.ack, async () => { await api(`/v1/alerts/${a.alert_id}/ack`, { method: 'POST' }); alerts(); }, 'green small')))) : [h('p', { textContent: T.noAlerts })]),
         btn(T.back, menu));
     } catch (e) { fail(e); }
   }

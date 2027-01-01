@@ -12,9 +12,10 @@ I built it for my mother. She is Egyptian, she reads Arabic, and she is not goin
 
 - **Due medications**, with a double-dose guard so a second tap cannot log a dose twice.
 - **Blood pressure and glucose** entry, with server-side severity so the phone cannot decide alone what counts as dangerous.
-- **SOS**, one button, straight to the caregiver.
-- **Offline first.** Everything works with no connection; entries queue and sync when the phone comes back.
+- **SOS**, one button, straight to the caregiver. It only says it was delivered when the server answered; with no connection it tells her to call instead.
+- **Offline first.** Doses and readings work with no connection and queue until the phone is back. The caregiver screens need a connection and say so rather than showing an empty alert list.
 - **Caregiver screens**, push reminders, refill alerts, and an alert when the phone goes quiet.
+- **Reading history** for both roles, so an alert saying "open the app to review the reading" leads somewhere.
 - **A printable summary** to take to the doctor.
 
 ## Architecture
@@ -50,7 +51,7 @@ Open `http://localhost:5173`, then Settings, point the server at `http://localho
 
 ## Status
 
-Working and tested: the Arabic RTL PWA, medication scheduling with the double-dose guard, BP and glucose entry, SOS, offline outbox sync, the FastAPI backend with server-side severity and missed-dose detection, caregiver screens, Web Push, refill and stale-phone alerts, the printable summary, and backups. 154 tests (72 backend, 76 web), plus a real-Chrome end-to-end smoke test. CI and the Pages deploy are green.
+Working and tested: the Arabic RTL PWA, medication scheduling with the double-dose guard, BP and glucose entry, SOS, offline outbox sync, the FastAPI backend with server-side severity and missed-dose detection, caregiver screens, Web Push, refill and stale-phone alerts, the printable summary, and backups. 157 tests (78 backend, 79 web), plus a real-Chrome end-to-end smoke test. CI and the Pages deploy are green.
 
 Not done: the drug catalog and interaction rules, the voice and photo features, and testing on a real iPhone and a real Samsung. `docs/ROADMAP.md` has the order.
 

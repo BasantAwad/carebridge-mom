@@ -3,9 +3,22 @@
 
 const RESOLVED = new Set(['TAKEN', 'SKIPPED', 'MISSED']);
 
+/**
+ * Can this slot still be logged?
+ * TAKEN is final. MISSED and SKIPPED stay correctable: she may take a dose late, or tap "skip" by mistake.
+ * Refusing those is what made the app tell her she had already taken a dose she never took.
+ */
 export function canLogDose(logs, scheduleId, scheduledUtc) {
   const hit = logs.find(l => l.schedule_id === scheduleId && l.scheduled_datetime_utc === scheduledUtc && RESOLVED.has(l.status));
-  return hit ? { ok: false, reason: 'ALREADY_RESOLVED', existing: hit } : { ok: true };
+  if (!hit) return { ok: true };
+  if (hit.status === 'TAKEN') return { ok: false, reason: 'ALREADY_TAKEN', existing: hit };
+  return { ok: true, late: true, existing: hit };
+}
+
+/** A slot may be logged from `beforeMin` before its time: a wrong tap at breakfast must not mark the evening dose. */
+export function logWindowOpen(scheduledUtc, now = new Date(), beforeMin = 30) {
+  const t = new Date(scheduledUtc).getTime();
+  return Number.isFinite(t) && now.getTime() >= t - beforeMin * 60000;
 }
 
 export function localDateKey(date, timeZone = 'Africa/Cairo') {

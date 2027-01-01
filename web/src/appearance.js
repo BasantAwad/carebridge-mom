@@ -1,7 +1,7 @@
 // "المظهر" screen: theme, accent colour, text size, mother's name. Applies live and saves per device.
 import { T } from './i18n.js';
 import { h, btn, chip } from './dom.js';
-import { ACCENTS, SIZES, THEMES, applyTheme, loadSettings, normalizeSettings, saveSettings } from './theme.js';
+import { ACCENTS, CG_WORDS, SIZES, THEMES, applyTheme, loadSettings, normalizeSettings, saveSettings } from './theme.js';
 
 export function appearanceScreen({ show, back }) {
   let s = loadSettings();
@@ -21,6 +21,8 @@ export function appearanceScreen({ show, back }) {
         h('div', { className: 'chips' }, ...Object.entries(SIZES).map(([k, z]) => chip(z.name_ar, s.size === k, () => set({ size: k })))),
         h('p', { className: 'muted', textContent: T.previewText })),
       h('div', { className: 'card' }, h('label', {}, T.momName, name)),
+      h('div', { className: 'card' }, h('h2', { textContent: T.cgWho }),
+        h('div', { className: 'chips' }, ...CG_WORDS.map(w => chip(w, s.cg === w, () => set({ cg: w }))))),
       btn(T.back, back),
     );
   }

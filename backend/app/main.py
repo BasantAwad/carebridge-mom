@@ -4,6 +4,7 @@ import asyncio
 from pathlib import Path
 import hmac
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
 from collections import defaultdict, deque
@@ -178,6 +179,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/v1/dose-logs")
     def dose_logs(since_utc: str = "1970-01-01T00:00:00+00:00", _: str = Depends(auth)):
         rows = conn.execute("SELECT * FROM dose_logs WHERE created_at>=? ORDER BY created_at", (since_utc,)).fetchall()
+        return [dict(r) for r in rows]
+
+    @app.get("/v1/measurements")
+    def measurements(days: int = 7, limit: int = 100, _: str = Depends(auth)):
+        """Read back what was recorded. Without this, an alert can say "open the app to review the reading"
+        and the app has nowhere to look."""
+        days, limit = max(1, min(days, 365)), max(1, min(limit, 500))
+        since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
+        rows = conn.execute(
+            "SELECT metric_type,primary_value,secondary_value,pulse_bpm,unit,meal_context,severity_level,"
+            "capture_method,measured_at_utc FROM health_measurements WHERE measured_at_utc>=? "
+            "ORDER BY measured_at_utc DESC LIMIT ?", (since, limit)).fetchall()
         return [dict(r) for r in rows]
 
     @app.get("/v1/alerts/unacknowledged")

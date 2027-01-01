@@ -37,7 +37,7 @@ def validate_thresholds(t: dict) -> None:
         if not (num(t, *g, "postprandial_2h", "warning_high_gt") < num(t, *g, "critical_high_any_time_gt")):
             raise ValueError("postprandial warning must be below the any-time critical threshold")
         num(t, *g, "unknown_context_warning_high_gt")
-        for k in ("grace_period_minutes", "low_stock_days"):
+        for k in ("grace_period_minutes", "low_stock_days", "early_log_minutes"):
             num(t, "medication", k)
         if not all(isinstance(x, (int, float)) for x in t["medication"]["reminder_offsets_minutes"]):
             raise ValueError("reminder_offsets_minutes must be numbers")

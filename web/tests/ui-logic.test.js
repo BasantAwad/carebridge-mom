@@ -48,11 +48,16 @@ test('progress + nextDue + celebration only when everything is TAKEN', () => {
   assert.equal(progress(s).allDone, false);
 });
 
-test('nextDue flags the latest overdue dose when nothing is upcoming', () => {
+test('nextDue surfaces the OLDEST unlogged dose, even when a later dose is still coming', () => {
   const late = new Date('2026-01-05T20:00:00Z'); // 22:00 Cairo, all slots passed
   const r = nextDue(todaySlots(meds, scheds, [], late), late);
   assert.equal(r.overdue, true);
-  assert.equal(r.slot.schedule.schedule_id, 's3');
+  assert.equal(r.slot.schedule.schedule_id, 's1');   // 08:00, not the 19:00 one
+  // 10:00 Cairo: the 08:00 dose is overdue and a 14:00 dose is still ahead -> the overdue one wins
+  const mid = new Date('2026-01-05T08:00:00Z');
+  const r2 = nextDue(todaySlots(meds, scheds, [], mid), mid);
+  assert.equal(r2.overdue, true);
+  assert.equal(r2.slot.schedule.schedule_id, 's1');
 });
 
 test('no schedules -> empty progress, no next dose', () => {
@@ -60,7 +65,7 @@ test('no schedules -> empty progress, no next dose', () => {
   assert.equal(nextDue([], NOW), null);
 });
 
-import { rejectReasonAr, toggleDay } from '../src/ui-logic.js';
+import { rejectReasonAr, sosDelivered, toggleDay } from '../src/ui-logic.js';
 test('rejectReasonAr maps known and falls back', () => {
   assert.match(rejectReasonAr('rejected:out_of_physiological_range'), /خارج/);
   assert.match(rejectReasonAr('rejected:missing_field:x'), /ناقصة/);
@@ -71,6 +76,13 @@ test('toggleDay toggles, keeps order, never empties', () => {
   assert.equal(toggleDay('1,2,3', '5'), '1,2,3,5');
   assert.equal(toggleDay('1,2,3,5', '2'), '1,3,5');
   assert.equal(toggleDay('4', '4'), '4');
+});
+
+test('sosDelivered only says delivered when the outbox emptied', () => {
+  assert.equal(sosDelivered({ sent: 1, pending: 0 }), true);
+  assert.equal(sosDelivered({ sent: 0, pending: 1, offline: true }), false);
+  assert.equal(sosDelivered({ sent: 0, pending: 1, status: 401 }), false);
+  assert.equal(sosDelivered(null), false);
 });
 
 import { ageText } from '../src/ui-logic.js';

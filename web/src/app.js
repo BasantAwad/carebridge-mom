@@ -2,7 +2,7 @@ import { T } from './i18n.js';
 import { btn, h, tile, toast } from './dom.js';
 import { icon } from './icons.js';
 import { applyTheme, loadSettings } from './theme.js';
-import { TZ, greeting, localHour, nextDue, progress, todaySlots } from './ui-logic.js';
+import { TZ, greeting, localHour, nextDue, progress, sosDelivered, todaySlots } from './ui-logic.js';
 import { appearanceScreen } from './appearance.js';
 import { all, enqueue, uuid, writeAndQueue } from './db.js';
 import { chime, speak } from './speech.js';
@@ -13,9 +13,10 @@ import { glucoseContextValid } from './util.js';
 import { searchCatalog } from './catalog.js';
 import { drugSuggester } from './drugs.js';
 import { classifyBP, classifyGlucose } from './thresholds.js';
-import { canLogDose, slotToUtcIso, takenToday } from './guard.js';
+import { canLogDose, logWindowOpen, slotToUtcIso, takenToday } from './guard.js';
 import { cfg, flushOutbox, pullDown } from './sync.js';
 import { rejectedScreen } from './rejected.js';
+import { fetchReadings, readingsTable } from './readings.js';
 import { diagnosticsScreen } from './diagnostics.js';
 
 const root = document.getElementById('app');
@@ -101,17 +102,31 @@ async function dueScreen() {
     );
     for (const s of mine) {
       const slot = slotToUtcIso(s.scheduled_time_local);
-      const row = h('div', { className: 'row' }, h('span', { className: 'time', textContent: s.scheduled_time_local }));
       const guard = canLogDose(logs, s.schedule_id, slot);
-      if (!guard.ok) row.append(h('span', { className: 'ok', textContent: T.alreadyTaken }));
-      else {
-        const log = status => async () => {
-          chime();
-          await writeAndQueue('dose_logs', { id: uuid(), schedule_id: s.schedule_id, medication_id: m.medication_id,
-            scheduled_datetime_utc: slot, action_datetime_utc: new Date().toISOString(), status, logged_via: 'BIG_BUTTON' }, 'dose_log');
-          flushOutbox(); toast(T.doseOk); dueScreen();
-        };
-        row.append(btn(T.taken, log('TAKEN'), 'green small'), btn(T.skip, log('SKIPPED'), 'red small'));
+      // One block per slot: the time, then its own buttons. At the largest text size the old flat row let a
+      // "skip" button drift away from the time it belonged to.
+      const row = h('div', { className: 'dose-row' }, h('span', { className: 'time', textContent: s.scheduled_time_local }));
+      const log = status => async () => {
+        chime();
+        await writeAndQueue('dose_logs', { id: uuid(), schedule_id: s.schedule_id, medication_id: m.medication_id,
+          scheduled_datetime_utc: slot, action_datetime_utc: new Date().toISOString(), status, logged_via: 'BIG_BUTTON' }, 'dose_log');
+        flushOutbox(); toast(T.doseOk); dueScreen();
+      };
+      if (!guard.ok) {
+        row.append(h('p', { className: 'ok', textContent: T.slotTaken }));
+      } else {
+        if (guard.late) row.append(h('p', { className: 'warn', textContent: guard.existing.status === 'MISSED' ? T.slotMissed : T.slotSkipped }));
+        if (!logWindowOpen(slot)) row.append(h('p', { className: 'muted', textContent: T.notYet }));
+        else {
+          const actions = h('div', { className: 'dose-actions' },
+            btn(guard.late ? T.takeLate : T.taken, log('TAKEN'), 'green small'));
+          if (!guard.late) {   // skip asks once: a mis-tap used to be a one-way door
+            actions.append(btn(T.skip, () => actions.replaceChildren(
+              h('p', { className: 'warn', textContent: T.skipConfirm }),
+              btn(T.skipYes, log('SKIPPED'), 'red small'), btn(T.skipNo, () => dueScreen(), 'ghost small')), 'ghost small'));
+          }
+          row.append(actions);
+        }
       }
       card.append(row);
     }
@@ -131,7 +146,8 @@ function readingScreen() {
   const msg = h('p', { className: 'msg' });
   const box = h('div', {});
   const save = async (confirmed = false) => {
-    if (!thresholds) { msg.textContent = T.offline; return; }
+    if (!thresholds) await loadThresholds();               // the bundled copy may just not have loaded yet
+    if (!thresholds) { msg.textContent = T.notSaved; return; }   // say it was NOT saved; never "will be sent later"
     const v = id => Number(document.getElementById(id).value);
     const isBP = kind.value === 'BP';
     if (!isBP && !glucoseContextValid(ctx.value)) { msg.textContent = T.chooseContext; return; } // SAFETY.md 2.1
@@ -150,12 +166,18 @@ function readingScreen() {
           capture_method: 'MANUAL', measured_at_utc: new Date().toISOString() }, 'health_measurement');
     msg.textContent = T.sev[sev] || '';
     msg.className = `msg ${sev}`;
-    flushOutbox(); toast(T.savedOk);
+    flushOutbox(); toast(T.savedOk); fillHistory();
   };
   const bpBox = h('div', {}, numberField(T.systolic, 'sys'), numberField(T.diastolic, 'dia'), numberField(T.pulse, 'pulse'));
   const gBox = h('div', { hidden: true }, numberField(T.glucose, 'glu'), ctx);
   kind.onchange = () => { bpBox.hidden = kind.value !== 'BP'; gBox.hidden = kind.value === 'BP'; };
-  show(h('h1', { textContent: T.logReading }), kind, bpBox, gBox, btn(T.save, () => save(false), 'green'), msg, box, btn(T.back, home));
+  const history = h('section', {}, h('h2', { textContent: T.lastReadings }));
+  const fillHistory = async () => {
+    try { history.replaceChildren(h('h2', { textContent: T.lastReadings }), readingsTable(await fetchReadings(14, 10))); }
+    catch { /* offline: leave the heading alone */ }
+  };
+  show(h('h1', { textContent: T.logReading }), kind, bpBox, gBox, btn(T.save, () => save(false), 'green'), msg, box, history, btn(T.back, home));
+  fillHistory();
 }
 
 let catalogItems;
@@ -195,9 +217,14 @@ async function addMedScreen() {
 
 function emergencyScreen() {
   const phone = localStorage.getItem('cbm_son_phone') || '';
-  const sos = async () => { await enqueue('sos', { id: uuid() }); flushOutbox(); toast(T.sosSent, 5000); };
+  // The old version said "your daughter has been told" the moment the button was tapped, even with no network.
+  const sos = async () => {
+    await enqueue('sos', { id: uuid() });
+    const r = await flushOutbox();
+    toast(sosDelivered(r) ? T.sosSent : T.sosFailed, 8000);
+  };
   show(h('h1', { textContent: T.emergency }),
-    phone ? h('a', { className: 'big red', href: `tel:${phone}`, textContent: T.callSon, onclick: sos }) : h('p', { textContent: T.setup }),
+    phone ? h('a', { className: 'big red', href: `tel:${phone}`, textContent: T.callSon }) : h('p', { className: 'warn', textContent: T.setup }),
     btn(T.sendAlert, sos, 'red'), btn(T.back, home));
 }
 

@@ -9,7 +9,7 @@ import asyncio
 import logging
 import sqlite3
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from . import push
@@ -21,21 +21,23 @@ log = logging.getLogger("carebridge.scheduler")
 REMINDER_WINDOW_MIN = 10  # never send a reminder more than this late (e.g. after server downtime)
 
 
-def _slots_today(conn: sqlite3.Connection, settings: Settings, now_utc: datetime):
-    """Yield (row, slot_local, slot_utc_iso, resolved) for every approved, active schedule today.
+LATE_LOOKBACK_HOURS = 12  # how long after its grace window a slot may still be marked missed (server downtime)
+
+
+def _slots_for_day(conn: sqlite3.Connection, settings: Settings, day: date):
+    """Yield (row, slot_local, slot_utc_iso, resolved) for every approved, active schedule on that local date.
     Never yields slots before the schedule was created/edited (no back-fill)."""
     tz = ZoneInfo(settings.timezone)
-    local_now = now_utc.astimezone(tz)
     rows = conn.execute(
         "SELECT s.schedule_id, s.medication_id, s.scheduled_time_local, s.days_of_week, s.grace_period_minutes, s.updated_at "
         "FROM medication_schedules s JOIN medications m ON m.medication_id=s.medication_id "
         "WHERE s.is_enabled=1 AND m.is_active=1 AND m.approval_status='APPROVED'"
     ).fetchall()
     for r in rows:
-        if str(local_now.isoweekday()) not in r["days_of_week"].split(","):  # ISO: Mon=1..Sun=7
+        if str(day.isoweekday()) not in r["days_of_week"].split(","):  # ISO: Mon=1..Sun=7
             continue
         hh, mm = map(int, r["scheduled_time_local"].split(":"))
-        slot_local = local_now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+        slot_local = datetime.combine(day, time(hh, mm), tzinfo=tz)
         if slot_local < datetime.fromisoformat(r["updated_at"]).astimezone(tz):
             continue
         slot_utc = slot_local.astimezone(timezone.utc).isoformat(timespec="seconds")
@@ -45,14 +47,25 @@ def _slots_today(conn: sqlite3.Connection, settings: Settings, now_utc: datetime
         yield r, slot_local, slot_utc, resolved
 
 
+def _slots_recent(conn: sqlite3.Connection, settings: Settings, now_utc: datetime):
+    """Today plus yesterday: a slot late enough to cross midnight (23:50 + 30 min grace) only becomes overdue
+    on the next local date, and dropping yesterday would hide the last dose of the day for ever."""
+    today = now_utc.astimezone(ZoneInfo(settings.timezone)).date()
+    for day in (today - timedelta(days=1), today):
+        yield from _slots_for_day(conn, settings, day)
+
+
 def check_missed_doses(conn: sqlite3.Connection, settings: Settings, now_utc: datetime | None = None) -> int:
     """Mark overdue slots MISSED (once) and alert the caregiver. Returns number of new MISSED logs."""
     now_utc = now_utc or datetime.now(timezone.utc)
     local_now = now_utc.astimezone(ZoneInfo(settings.timezone))
     created = 0
-    for r, slot_local, slot_utc, resolved in list(_slots_today(conn, settings, now_utc)):
-        if resolved or local_now < slot_local + timedelta(minutes=r["grace_period_minutes"]):
+    for r, slot_local, slot_utc, resolved in list(_slots_recent(conn, settings, now_utc)):
+        if resolved:
             continue
+        overdue_since = slot_local + timedelta(minutes=r["grace_period_minutes"])
+        if local_now < overdue_since or local_now > overdue_since + timedelta(hours=LATE_LOOKBACK_HOURS):
+            continue  # not due yet, or too old to be worth a fresh alert after a long outage
         log_id = str(uuid.uuid4())
         conn.execute(
             "INSERT INTO dose_logs(dose_log_id,schedule_id,medication_id,scheduled_datetime_utc,action_datetime_utc,"
@@ -72,7 +85,8 @@ def send_reminders(conn: sqlite3.Connection, settings: Settings, now_utc: dateti
     local_now = now_utc.astimezone(ZoneInfo(settings.timezone))
     offsets = load_thresholds()["medication"]["reminder_offsets_minutes"]
     sent = 0
-    for r, slot_local, slot_utc, resolved in list(_slots_today(conn, settings, now_utc)):
+    today = local_now.date()
+    for r, slot_local, slot_utc, resolved in list(_slots_for_day(conn, settings, today)):
         if resolved:
             continue
         for off in offsets:

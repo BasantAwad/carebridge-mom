@@ -18,6 +18,8 @@
   },
   "medication": {
     "grace_period_minutes": 30,
+    "_early_log_note": "How many minutes before its time a dose may be logged as taken/skipped. Plumbing, not clinical: it stops a wrong tap at breakfast from marking the evening dose as taken and silencing its reminder.",
+    "early_log_minutes": 30,
     "reminder_offsets_minutes": [0, 15],
     "low_stock_days": 5
   }

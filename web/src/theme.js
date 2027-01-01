@@ -18,7 +18,8 @@ export const ACCENTS = [
 ];
 
 export const SIZES = { normal: { px: 20, name_ar: 'عادي' }, large: { px: 24, name_ar: 'كبير' }, xlarge: { px: 28, name_ar: 'كبير جدًا' } };
-export const DEFAULTS = { theme: 'light', accent: 'green', size: 'normal', name: 'ماما' };
+export const DEFAULTS = { theme: 'light', accent: 'green', size: 'normal', name: 'ماما', cg: 'بنتي' };
+export const CG_WORDS = ['بنتي', 'ابني'];   // what the app calls the caregiver (emergency button, alerts)
 
 // ---- colour maths (WCAG 2.x) ----
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -35,6 +36,7 @@ export function normalizeSettings(raw) {
     accent: ACCENTS.some(a => a.id === r.accent) ? r.accent : DEFAULTS.accent,
     size: r.size in SIZES ? r.size : DEFAULTS.size,
     name: name || DEFAULTS.name,
+    cg: CG_WORDS.includes(r.cg) ? r.cg : DEFAULTS.cg,
   };
 }
 

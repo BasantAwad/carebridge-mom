@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from . import interactions, notifier
 from .config import Settings
@@ -64,7 +64,7 @@ def apply_event(conn: sqlite3.Connection, settings: Settings, role: str, ev: dic
     if entity == "health_measurement":
         result = _apply_measurement(conn, settings, p)
     elif entity == "dose_log":
-        result = _apply_dose(conn, settings, p)
+        result = _apply_dose(conn, settings, p, role)
     elif entity == "medication":
         result = _apply_medication(conn, settings, role, p)
     elif entity == "schedule":
@@ -107,18 +107,54 @@ def _apply_measurement(conn, settings, p) -> str:
     return "applied"
 
 
-def _apply_dose(conn, settings, p) -> str:
+RESOLVED = ("TAKEN", "SKIPPED", "MISSED")
+
+
+def canonical_slot(raw: str) -> str:
+    """One instant = one string. "…T18:00:00.000Z" and "…T18:00:00+00:00" are the same dose slot, and the unique
+    index can only stop a double dose if both spell it the same way."""
+    dt = datetime.fromisoformat(str(raw).strip().replace("Z", "+00:00"))
+    if dt.tzinfo is None:
+        raise ValueError("scheduled_datetime_utc must carry a UTC offset")
+    return dt.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+def _resolve_slot_conflict(conn, settings, role, p, slot: str) -> str:
+    """A row already owns this slot. A late "taken" may correct a MISSED/SKIPPED row in place; nothing else may."""
+    row = conn.execute(
+        "SELECT dose_log_id, status FROM dose_logs WHERE schedule_id=? AND scheduled_datetime_utc=? AND status IN ('TAKEN','SKIPPED','MISSED')",
+        (p["schedule_id"], slot)).fetchone()
+    if not row:
+        return "rejected:duplicate_slot"
+    if p["status"] != "TAKEN" or row["status"] not in ("MISSED", "SKIPPED"):
+        return "rejected:slot_already_resolved"  # already taken: keep the first, never overwrite
+    conn.execute("UPDATE dose_logs SET status='TAKEN', action_datetime_utc=?, logged_via=? WHERE dose_log_id=?",
+                 (p.get("action_datetime_utc") or utcnow(), p["logged_via"], row["dose_log_id"]))
+    conn.commit()
+    _audit(conn, role, "CORRECT", "dose_log", row["dose_log_id"], {"from": row["status"], "to": "TAKEN", "slot": slot})
+    _decrement_stock(conn, settings, p["medication_id"])
+    return "applied"
+
+
+def _apply_dose(conn, settings, p, role: str = "PATIENT") -> str:
+    try:
+        slot = canonical_slot(p["scheduled_datetime_utc"])
+    except (ValueError, TypeError):
+        return "rejected:bad_slot_time"
+    if p["status"] in ("TAKEN", "SKIPPED"):
+        early = load_thresholds()["medication"]["early_log_minutes"]
+        if datetime.fromisoformat(slot) > datetime.now(timezone.utc) + timedelta(minutes=early):
+            return "rejected:too_early"  # a tap hours before the dose must not silence its reminder
     try:
         conn.execute(
             "INSERT INTO dose_logs(dose_log_id,schedule_id,medication_id,scheduled_datetime_utc,action_datetime_utc,"
             "status,logged_via,created_at) VALUES (?,?,?,?,?,?,?,?)",
-            (p["id"], p["schedule_id"], p["medication_id"], p["scheduled_datetime_utc"], p.get("action_datetime_utc"),
+            (p["id"], p["schedule_id"], p["medication_id"], slot, p.get("action_datetime_utc"),
              p["status"], p["logged_via"], utcnow()),
         )
         conn.commit()
     except sqlite3.IntegrityError:
-        # Same slot already resolved (double-dose / duplicate): keep the first, do not overwrite.
-        return "rejected:slot_already_resolved"
+        return _resolve_slot_conflict(conn, settings, role, p, slot)
     if p["status"] == "SKIPPED":
         create_alert(conn, settings, "SKIPPED_DOSE", "WARNING", p["id"])
     elif p["status"] == "TAKEN":
