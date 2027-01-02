@@ -20,7 +20,9 @@ from .db import connect
 from .scheduler import run_forever
 from . import push as webpush_mod
 from . import asr as asr_mod
+from . import chat as chat_mod
 from . import voice as voice_mod
+from . import websearch as websearch_mod
 from .services import apply_event, utcnow
 from .summary import build_summary
 from .thresholds import load_thresholds
@@ -41,6 +43,12 @@ class Sub(BaseModel):
 
 class SyncRequest(BaseModel):
     events: list[Event] = Field(max_length=200)
+
+
+class ChatRequest(BaseModel):
+    """One typed question. Module level on purpose: a model declared inside create_app turns the body into a query
+    parameter (see AI_PROGRESS.md §4)."""
+    text: str = Field(min_length=1, max_length=300)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -148,6 +156,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # ---- the voice assistant (ADR-014). Audio in, text and a template answer out; nothing is stored. ----
     app.state.asr = asr_mod.make_engine(settings)   # tests inject a fake engine here
+    app.state.search = websearch_mod.make_client(settings)   # tests inject a fake search client here
 
     @app.get("/v1/voice/status")
     def voice_status(_: str = Depends(auth)):
@@ -178,11 +187,36 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             except asr_mod.AudioRejected as exc:
                 raise HTTPException(422, f"audio_rejected:{exc}")
             heard, confidence, seconds, engine = tr.text, tr.confidence, tr.seconds, tr.engine
+        if (request.query_params.get("mode") or "") == "transcribe":
+            # The chat only wants the words: it decides what to do with them itself (ADR-016).
+            return {"ok": True, "heard": heard, "confidence": confidence, "seconds": seconds, "engine": engine}
         ctx = voice_mod.build_context(conn, now=datetime.now(timezone.utc), caregiver=caregiver,
                                       tz=settings.timezone)
         out = voice_mod.ask(heard, ctx, asr_confidence=confidence, min_confidence=settings.voice_min_confidence)
         return {"ok": True, "heard": heard, "intent": out["intent"], "reply": out["reply"],
                 "confident": out["confident"], "confidence": confidence, "seconds": seconds, "engine": engine}
+
+    # ---- the chat (ADR-016). Typed question in; an answer from the log, a search with its links, or a refusal. ----
+    @app.get("/v1/assistant/status")
+    def assistant_status(_: str = Depends(auth)):
+        """Asked before the chat opens, so the screen can say plainly whether search works instead of failing on the
+        first general question."""
+        client = app.state.search
+        return {"ok": True, "search_configured": client.configured(), "search_available": client.health(),
+                "voice": settings.voice_enabled}
+
+    @app.post("/v1/assistant/chat")
+    def assistant_chat(body: ChatRequest, _: str = Depends(auth), cg: str = ""):
+        """One turn. Synchronous on purpose: the search is a blocking HTTP call, and this way it runs in FastAPI's
+        threadpool instead of stalling the event loop the scheduler and the alarm depend on."""
+        ctx = voice_mod.build_context(conn, now=datetime.now(timezone.utc),
+                                      caregiver=voice_mod.caregiver_word(cg), tz=settings.timezone)
+        # Her medication names are one more thing a query must never carry (chat.refusal checks them).
+        meds = tuple(str(r["n"] or "") for r in conn.execute(
+            "SELECT COALESCE(name_ar,name_en) n FROM medications WHERE is_active=1").fetchall())
+        out = chat_mod.turn(body.text, ctx, search=app.state.search, med_names=meds,
+                            search_available=app.state.search.health())
+        return {"ok": True, "heard": body.text.strip()[:chat_mod.MAX_QUESTION], **out}
 
     @app.get("/v1/thresholds")
     def thresholds(_: str = Depends(auth)):

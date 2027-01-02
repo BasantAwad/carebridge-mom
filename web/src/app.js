@@ -27,6 +27,7 @@ import { defaultPhone, displayPhone, loadCaregiverPhone, loadConfigPhone, resetC
 import { deletePhoto, getPhoto, photoField, photoMap, photoThumb, photoViewer, savePhoto } from './photo.js';
 import { askWithClip, askWithText, canRecord, clipTooShort, consentGiven, errorKind, giveConsent, markMicNote,
   micNoteNeeded, recordClip, voiceErrorText, voiceState, voiceStatus } from './voice.js';
+import { chatScreen } from './chat.js';
 
 const root = document.getElementById('app');
 let thresholds;
@@ -201,6 +202,7 @@ async function home() {
       // the two ways to record a reading, side by side: the camera fills the half-tile row and leaves no gap
       tile('pulse', T.logReading, readingScreen),
       cameraTile(),
+      chatTile(),
       voiceTile(),
       callTile(),
       sosTile()),
@@ -389,6 +391,15 @@ async function addMedScreen() {
 
 /** The tile reads like the emergency one: icon, then two lines. A half-width tile here left an empty cell in the
  *  grid, and this is the action she asked for, so it gets a row of its own. */
+/** The chat (docs/DECISIONS.md ADR-016): text first, the microphone as one more way in. */
+function chatTile() {
+  return h('button', { className: 'tile wide', onclick: () => chatScreen({ show, back: home }) },
+    icon('chat', 40),
+    h('span', { className: 'tile-text' },
+      h('span', { className: 'tile-label', textContent: T.chat }),
+      h('span', { className: 'tile-sub', textContent: T.chatSub })));
+}
+
 function voiceTile() {
   return h('button', { className: 'tile wide', onclick: voiceScreen },
     icon('mic', 40),

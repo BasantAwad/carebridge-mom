@@ -37,6 +37,23 @@ The first request downloads the weights once (a few hundred MB for `small`) and 
 no internet. `GET /v1/voice/status` tells you whether the server can hear. Time one 8 s clip on the host and drop to
 `base` if it is slow. Nothing but the clip goes to the server, and it is deleted in the same request.
 
+### Enable the chat's web search (optional, ADR-016)
+
+The chat answers from her log with no help at all. Searching the web for a general question needs one more container,
+SearXNG, which is already in `docker-compose.yml` and needs no account and no key:
+
+1. In `.env`, set `SEARXNG_SECRET` to any long random string:
+   `python3 -c "import secrets;print(secrets.token_urlsafe(32))"`.
+2. `docker compose up -d searxng` (or `docker compose up -d` for everything). The API finds it at
+   `http://searxng:8080`, which is the default for `CBM_SEARXNG_URL`.
+3. Check it: `curl -s http://localhost:8088/healthz`, then
+   `curl -s 'http://localhost:8088/search?q=cairo&format=json' | head -c 200`. The second one must print JSON. A 403
+   means `searxng/settings.yml` lost `json` from `search.formats`.
+4. Leave `CBM_SEARXNG_URL` empty to run with search off: the chat says search is unavailable, everything else works.
+
+Cost: RAM and CPU on the machine that already runs the API (a few hundred MB), and one more process to keep alive.
+Nothing per query.
+
 ### Enable reminders to mom (Web Push, free)
 `python3 tools/gen_vapid.py` → paste the three `CBM_VAPID_*` lines into `.env`, restart. On mom's phone: Settings in the app → **تفعيل تذكيرات الدوا** (iPhone: only works from the Home-Screen app). Backups: `python3 tools/backup.py data/carebridge.sqlite3 backups/` nightly via cron.
 

@@ -69,6 +69,17 @@ Status legend: ✅ done in scaffold · ⬜ todo
   ⬜ **owner decision**: the Egyptian-specific model (`ehabnegm/Midad`, CC-BY-4.0, 11.6% WER on clean Egyptian speech
   against Whisper-large-v3's 16.9%) is not OSI-licensed and is therefore not the default; the integration point is one
   class in `asr.py`. Piper TTS is documented as the alternative to the phone's own voice and not built.
+- ✅ **P3-3 The chat** (2027-01-02, ADR-016) — a text box on the home screen with the microphone beside it as one
+  more way in (`web/src/chat.js`); a spoken question is transcribed by the voice endpoint's `?mode=transcribe` and then
+  asked as text, so both inputs share one path. The server holds the guard rails (`backend/app/chat.py`,
+  `POST /v1/assistant/chat`): emergency, health word, two-digit number, medication name — refused before a query is
+  built, so nothing about her health can leave the house. A general question is searched on a self-hosted SearXNG
+  (`docker-compose.yml`, `searxng/settings.yml`, `CBM_SEARXNG_URL`; no key, no account, no per-query cost) and the
+  answer says it searched and lists the `https` links it used. Her next dose and last reading are answered from the
+  phone's own copy with no network at all (`web/src/chat-logic.js`). The one-line notice about what leaves the house
+  sits above the box. Tests: 24 backend, 13 web. ⬜ **not verified on her iPhone 11**: the microphone in the installed
+  app, links opening, the keyboard over the box · ⬜ **not measured**: Arabic search quality through SearXNG from an
+  Egyptian connection, and a *question* being transcribed as accurately as a command.
 - ⬜ LLM only for intent classification into a closed set of tools; response text from templates
 
 ## Phase 4 — Only if PWA limits hurt

@@ -39,6 +39,10 @@ Boundaries are pinned by `shared/threshold_vectors.json` (run by both backend an
 - Prescription/meter photos stay **on the phone** (`docs/DECISIONS.md` ADR-011): never in the sync outbox, never on the server, never in a push, never with a third party. The caregiver's printed summary therefore cannot show them; show the phone at the appointment.
 - No OCR ships: nothing is read out of a photo, and the form says so. Any future extraction is bound by §5.
 - Backups: the owner's `data/` folder; encrypt the disk or the backup (open question).
+- The chat's web search (ADR-016) is the one path that can put words on the internet, and it is fenced: a question is
+  searched only if it carries no health word, no medication name and no two-digit number, and the query is the question
+  itself — no name, no age, no history, no context. The screen says in one line, above the box, that a general question
+  leaves the house.
 
 ## 5. Human-in-the-loop
 The photo feature stores pictures and reads nothing out of them (ADR-011). The voice assistant (ADR-014) turns a short
@@ -51,7 +55,9 @@ about her health. A question that asks the app to decide something clinical (wha
 what a symptom means) is answered by pointing at the doctor or pharmacist, and an urgent-sounding sentence is answered
 by pointing at her daughter and the doctor. No answer may contain a dose, a strength or a unit; `voice.is_safe_answer()`
 enforces it and a test covers every template. A low-confidence recognition produces "I did not hear you", never a
-guess. The rules below still apply the day anything *extracts* a value from an image or from speech and offers it for
+guess. The chat (ADR-016) is the same rule with a keyboard: `chat.refusal()` refuses a medical, dose or number
+question on the server before a search query exists, and the phone refuses them too when the server is unreachable, so
+a question about a symptom is never answered — not by a template, not by a web page. The rules below still apply the day anything *extracts* a value from an image or from speech and offers it for
 saving.
 Any value or medication extracted by OCR/VLM/voice must be shown to a human next to the source image and confirmed before it is saved. Low confidence (< 0.85) or out-of-range → reject and ask for manual entry.
 

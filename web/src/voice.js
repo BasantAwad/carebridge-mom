@@ -125,6 +125,18 @@ export async function askWithText(text, fetchImpl = globalThis.fetch) {
   return r.json();
 }
 
+/** Just the words, for the chat: the clip is transcribed and nothing is answered (backend ?mode=transcribe). */
+export async function transcribeClip(blob, fetchImpl = globalThis.fetch) {
+  const r = await fetchImpl(`${cfg.url}/v1/voice/ask?mode=transcribe&cg=${encodeURIComponent(cgWord())}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${cfg.token}`, 'Content-Type': blob.type || 'audio/mp4' },
+    body: blob,
+  });
+  if (r.status === 503) throw Object.assign(new Error('off'), { kind: 'off' });
+  if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { kind: 'server' });
+  return r.json();     // {heard, confidence, seconds, engine}
+}
+
 /**
  * Record one clip. Resolves {blob, ms}; the caller posts it and the clip is then dropped with the page state.
  * `signalStop` lets the stop button end it early. Tracks are always stopped, so the phone's microphone indicator

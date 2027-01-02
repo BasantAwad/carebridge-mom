@@ -326,3 +326,76 @@ Web Speech Recognition 14.5) · huggingface.co/ehabnegm/Midad (model card: WER t
 CC-BY-4.0) · huggingface.co/NAMAA-Space/EgypTalk-ASR-v2 (NeMo, 200 h Egyptian, CC-BY-4.0) ·
 github.com/snakers4/silero-vad (MIT) · huggingface.co/rhasspy/piper-voices `ar/` (MIT) ·
 arXiv 2306.02902 (Whisper on Arabic dialects) · doi 10.3390/fi18110611 (compressed Egyptian RNN-T/CTC for a Raspberry Pi).
+
+## ADR-016 — The chat: text first, the microphone as one more way in, and the server holding the guard rails
+
+The family asked for a chat she can type into that can also search the web — «make it a text chat or a bot that can
+search online too and the voice thingy is extra with it» — under four rules: answers come from her log; a general
+question may be searched and the answer must say it searched and show the links it used; it must never give medical
+advice, never answer a symptom or a dose question from the web, and never put anything about her mother's health in a
+search query; and because search runs on the family's server, the question leaves the house, so the screen has to say
+that plainly, in one line, before the first search. Search had to work without a paid key. The voice screen had to keep
+working while this was built.
+
+### Decision
+- **A text box first, the microphone second.** `web/src/chat.js` is the screen; typing is the main path. The mic
+  records at most 8 s with the same `recordClip()` the voice screen uses, and `POST /v1/voice/ask?mode=transcribe`
+  returns the words only (`{heard, confidence, seconds, engine}`). Those words are then put in the box and asked as
+  text, so both inputs go through one door and there is one place where a question is judged. The voice screen itself
+  is untouched.
+- **The server decides what may be asked; the screen does not get a vote.** `backend/app/chat.py` holds the rules and
+  `POST /v1/assistant/chat` is the only way in. In order: an emergency word, then any health word, then a two-digit
+  number, then one of her medication names — each refuses, and each refusal happens **before a query is built**, so
+  there is no path on which a symptom, a dose or a reading reaches the search engine. Only what survives all four is
+  searched. The query is the question itself and nothing else: no name, no age, no history, no context is appended.
+- **The search route: SearXNG, self-hosted, no key, no account.** It is a metasearch front end (AGPL-3.0) that runs
+  as one container beside the API, in the family's own `docker-compose.yml`, with its settings in `searxng/settings.yml`
+  and a health check on `/healthz`. The API reaches it as `http://searxng:8080` (`CBM_SEARXNG_URL`); it is never
+  published to a phone. **Cost:** RAM and CPU on the machine that already runs the API, and nothing per query — no
+  subscription, no key, no rate plan. **One setting is load-bearing:** `json` must be in `search.formats`, or every
+  API call is a 403, which is exactly why public SearXNG instances cannot be borrowed for this.
+- **Offline is a first-class state, not an error.** `web/src/chat-logic.js` answers from the phone's own copy first:
+  her next dose, today's progress, her last reading, all from IndexedDB, with no network and no server. The same
+  refusals live there too (their word lists are generated from `chat.py`, so the two cannot drift), which means a
+  medical question is refused even with the server unreachable — never answered from a stale local guess. Anything
+  else says, in its own sentence, whether the network, the server or the search engine is the missing part.
+- **Links are shown, and only `https`.** A search answer lists the links it used, each with its domain, opening in a
+  new tab with `rel="noopener noreferrer"`. The server drops anything that is not `http(s)`; the screen checks again
+  and renders nothing that is not `https`.
+- **The one line, before the first search.** «سؤالك بيروح لسيرفر البيت. لو السؤال مش عن ماما، السؤال نفسه بيروح للنت
+  عشان ندور عليه. مش بنبعت أي حاجة عن صحتها.» sits above the box on every visit, not behind a disclosure tap.
+
+### Alternatives considered
+- **A hosted search API** (Google Programmable Search, Bing, Brave): a key, a per-query price and a monthly cap, on a
+  project whose whole point is running free on a family machine.
+- **Scraping DuckDuckGo's HTML endpoint:** no key, but it is fragile by design and outside their terms.
+- **A public SearXNG instance:** refuses `format=json` on purpose (403), which is the same wall.
+- **Answering general questions from a model instead of the web:** no links, nothing to check, and the family asked
+  for the links. It is also a much larger dependency than one container.
+- **Judging the question on the phone:** the screen is the one place a determined tap can bypass; a guard that only
+  runs in the browser is not a guard.
+
+### Consequences
+- `docker-compose.yml` gains a third service and `.env.example` two variables (`CBM_SEARXNG_URL`, `SEARXNG_SECRET`).
+  With `CBM_SEARXNG_URL` empty the app runs exactly as before and the chat says search is unavailable.
+- `GET /v1/assistant/status` reports `search_configured` and `search_available` (health is cached for 30 s), so the
+  screen can say which part is missing instead of showing a control that does nothing.
+- The chat reuses `voice.ask()`'s closed-set intents and Arabic templates, so there is still one set of answers about
+  doses and readings, and the two surfaces cannot disagree. `مين` questions that are not about the assistant ("مين
+  رئيس مصر") are treated as general questions rather than as "who are you".
+- The home screen gains one wide tile above the voice tile. Every new string is in `i18n.js`; the shell cache moves to
+  v14 and precaches `chat.js` and `chat-logic.js`.
+
+### Not verified
+- Arabic search quality through SearXNG from an Egyptian connection: which engines it can actually reach, and whether
+  an Egyptian-Arabic question returns anything useful. Not measured here, and no engine list was tuned.
+- Transcription of a *question* rather than a command: the voice accuracy figures are still Whisper's published Arabic
+  numbers, not a measurement on this host (ADR-014), and a misheard question is now a search for the wrong thing.
+- Nothing on her iPhone 11 (iOS 27.3.1): the microphone in the installed app, the links opening, the keyboard covering
+  the box. Desktop Chrome only (OPEN_QUESTIONS).
+
+### Sources checked 2027-01-02
+docs.searxng.org/dev/search_api (`format=json`, `q`, `language`, `safesearch`) · docs.searxng.org/admin/settings
+(`use_default_settings`, `server.limiter`, `server.secret_key`) · github.com/searxng/searxng (AGPL-3.0) ·
+github.com/searxng/searxng/discussions/1789 (the `search.formats` snippet that turns the 403 into JSON) ·
+hub.docker.com/r/searxng/searxng (`SEARXNG_BASE_URL`, `SEARXNG_SECRET`, `/healthz`).

@@ -93,6 +93,26 @@ there is no per-app setting to keep it (WebKit bug 327237). The app explains tha
 records in a session, so the prompt does not look like a fault. If the prompt is refused, the screen tells her to
 close and reopen the app, and a typed box does the same job without the microphone.
 
+## The chat
+
+A text box on the home screen («اسألي»), with the microphone beside it as one more way to put a question in. Typing is
+the main path; a spoken question is transcribed and then asked as text, so both inputs go through one door.
+
+- **Her own log comes first.** Her next dose, today's progress, her last reading. These are answered from the phone's
+  own copy, so they keep working with no network and no server at all.
+- **A general question is searched**, on the family's own server, and the reply says it searched and lists the links
+  it used with their domains. Only `https` links are ever shown.
+
+It will not give medical advice, answer a symptom or a dose question, or read a number out of a question.
+`backend/app/chat.py` refuses those before a search query is built — the screen gets no vote — and the refusal happens
+before anything leaves the house. Nothing about her mother's health is ever in a query: the guard refuses anything
+carrying a health word, a medication name or a two-digit number, and the query is the question and nothing else.
+
+**The question leaves the house.** The chat says so in one line, above the box, before the first search. The search
+engine is SearXNG in the family's own `docker-compose.yml` (`docs/DEPLOY_FREE.md`): no account, no key, no per-query
+cost, one container, reachable only from the API. With no search configured the chat says so and everything else keeps
+working. No network, no server, no engine: each is its own sentence, and it never shows a dead box.
+
 ## The morning line
 
 Once a day, at her morning hour, her phone gets one short Egyptian-Arabic line from her daughter: «صباح الفل يا ست الكل»,
@@ -148,9 +168,11 @@ python3 -m http.server 5173
 
 Open `http://localhost:5173`, then Settings, point the server at `http://localhost:8000` with token `p`. Set `CBM_CORS_ORIGINS=http://localhost:5173` on the backend.
 
+The chat's web search is optional: `docker compose up -d searxng` with `SEARXNG_SECRET` set in `.env` (`docs/DEPLOY_FREE.md`). Without it, or with `CBM_SEARXNG_URL` empty, the chat answers from the log and says search is unavailable.
+
 ## Status
 
-Working and tested: the Arabic RTL PWA, medication scheduling with the double-dose guard, the dose alarm (local siren while open, Web Push while closed), the morning line, BP and glucose entry, the one-tap call and the separate SOS, a photo on a reading or a medication (kept on the phone), the voice assistant (record on the phone, transcribe on the family's server, answers from the log only), offline outbox sync, the FastAPI backend with server-side severity and missed-dose detection, caregiver screens, Web Push, refill and stale-phone alerts, the printable summary, and backups. 319 tests (149 backend, 170 web), plus a real-Chrome end-to-end smoke test.
+Working and tested: the Arabic RTL PWA, medication scheduling with the double-dose guard, the dose alarm (local siren while open, Web Push while closed), the morning line, BP and glucose entry, the one-tap call and the separate SOS, a photo on a reading or a medication (kept on the phone), the voice assistant (record on the phone, transcribe on the family's server, answers from the log only), the chat (text first, the mic beside it, answers from the log offline and a guarded web search through a self-hosted SearXNG), offline outbox sync, the FastAPI backend with server-side severity and missed-dose detection, caregiver screens, Web Push, refill and stale-phone alerts, the printable summary, and backups. 371 tests (173 backend, 198 web), plus a real-Chrome end-to-end smoke test.
 
 Not done: the drug catalog and interaction rules, OCR, and testing on a real iPhone and a real Samsung. The voice assistant is built and tested but needs its speech model installed on the server (it says so until then) and has never heard her voice: its accuracy on this deployment is Whisper's published Arabic figures, not a measurement of ours, because the labelled Egyptian-Arabic eval set still does not exist. The alarm, the morning line and the assistant are verified in code and in tests, **not yet on her actual phones**: see `docs/OPEN_QUESTIONS.md`. `docs/ROADMAP.md` has the order.
 

@@ -8,6 +8,8 @@ services:
     env_file: .env
     environment:
       CBM_DB_PATH: /data/carebridge.sqlite3
+      # The chat's web search (ADR-016). Empty = search off, and the app says so instead of failing.
+      CBM_SEARXNG_URL: ${CBM_SEARXNG_URL:-http://searxng:8080}
     volumes:
       - ./data:/data
     ports:
@@ -26,3 +28,22 @@ services:
     ports:
       - "127.0.0.1:8080:80"
     restart: unless-stopped
+
+  # The chat's web search (docs/DECISIONS.md ADR-016). Self-hosted, no key, no account: AGPL-3.0, one container.
+  # It is only reachable from the API on the compose network — never published to the phone, which talks to the API.
+  searxng:
+    image: searxng/searxng:latest
+    environment:
+      SEARXNG_BASE_URL: ${SEARXNG_BASE_URL:-http://localhost:8088/}
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?set SEARXNG_SECRET in .env (any long random string)}
+    volumes:
+      - ./searxng:/etc/searxng:rw
+    ports:
+      - "127.0.0.1:8088:8080"        # for the health check by hand; the app uses http://searxng:8080
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s

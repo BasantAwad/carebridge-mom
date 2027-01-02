@@ -42,6 +42,11 @@ class Settings:
     asr_download_root: str = field(default_factory=lambda: os.getenv("CBM_ASR_HOME", ""))
     voice_max_seconds: float = field(default_factory=lambda: float(os.getenv("CBM_VOICE_MAX_SECONDS", "12")))
     voice_min_confidence: float = field(default_factory=lambda: float(os.getenv("CBM_VOICE_MIN_CONF", "0.55")))
+    # --- the chat and its web search (docs/DECISIONS.md ADR-016) ---
+    # Empty = search switched off, and the app says so instead of failing. Inside docker-compose this is
+    # http://searxng:8080; from a phone it is never exposed, because the phone only ever talks to this API.
+    searxng_url: str = field(default_factory=lambda: os.getenv("CBM_SEARXNG_URL", ""))
+    searxng_timeout: float = field(default_factory=lambda: float(os.getenv("CBM_SEARXNG_TIMEOUT", "6")))
 
 
 def get_settings() -> Settings:

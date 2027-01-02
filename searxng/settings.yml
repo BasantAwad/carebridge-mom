@@ -1,0 +1,28 @@
+# SearXNG for the chat's web search (docs/DECISIONS.md ADR-016).
+#
+# This is the one setting that matters: `json` in `search.formats`. Without it every API call is a 403 — which is why
+# public SearXNG instances refuse to be used as an API. Everything else is SearXNG's own defaults.
+#
+# The secret comes from SEARXNG_SECRET in .env (see .env.example); never commit it.
+use_default_settings: true
+
+general:
+  instance_name: "carebridge-search"
+  donation_url: false
+  contact_url: false
+
+server:
+  # Only the API container can reach this instance; it is not a public search engine.
+  bind_address: "0.0.0.0"
+  limiter: false
+  image_proxy: false
+  method: "GET"
+
+search:
+  safe_search: 1
+  formats:
+    - html
+    - json
+
+ui:
+  static_use_hash: true

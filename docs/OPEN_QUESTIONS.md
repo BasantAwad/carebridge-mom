@@ -14,10 +14,17 @@
 - [x] Morning hour for the line: **12:00 local**, chosen by her daughter (2027-01-02). Revisit if it lands at a bad moment for her mother.
 - [ ] Does a 12:00 line still read as a morning greeting to her mother, or should the word «الصبح» in the settings card change?
 - [ ] Prescription brand names to seed (verified from the actual boxes).
+- [ ] The chat's search route is a self-hosted SearXNG in `docker-compose.yml` (ADR-016): no key, no per-query cost, a
+  few hundred MB of RAM on the server machine. Is that machine happy running one more container, and is it acceptable
+  that a general question — never one about her health — leaves the house to the search engines SearXNG queries?
 
 ## On her phone (ADR-010 / ADR-011 / ADR-012)
 - [ ] Does tapping the red tile on the **installed** app open the Phone app with the number set in الإعدادات on her phone (or written in from the optional `CAREGIVER_PHONE` secret), and does iOS show its own confirm? (In Safari and from the Home Screen icon — they can differ.)
 - [ ] Does the SOS tile still reach the server with no connection problems, and does the toast say the honest thing when it cannot?
+- [ ] Does she use the chat, and does the microphone inside it work in the installed Home Screen app (iOS 27.3.1):
+  the permission prompt, an 8 s clip, the transcription landing in the box? Not verified on a device.
+- [ ] Do the chat's own answers (next dose, today's progress, last reading) match what the home screen shows, at normal,
+  large and extra-large text? Does the keyboard cover the box on her phone?
 - [ ] Does «صوّر» open the camera **directly** from the installed app (not the Photo Library menu), and does «من الصور» show Photo Library / Take Photo / Choose File?
 - [ ] Do the photos survive a week of not opening the app (an installed Home Screen app is exempt from Safari's 7-day storage cap, but confirm), and does "Clear website data" wipe them as expected?
 - [ ] Voice (ADR-014), on her **installed** app: does the record button produce a clip at all, and does iOS show the
