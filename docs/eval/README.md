@@ -141,3 +141,20 @@ of the reading:
 
 Safe and useless is the honest description, and it is the same place the grid decoder is on the photographs - with a
 worse read rate on the simulated set than the grid decoder has. That is why nothing here is switched on.
+
+## Does the confusable-pairs data help? (measured, and it does not)
+
+Same seed, same 6 000-cell budget, same 14 epochs, same net; the only difference is whether a fifth of the budget is
+spent on the pairs that differ by one bar, drawn at the faint and the strong end of the contrast range
+(`--pair-share 0.20` against `--pair-share 0`):
+
+| cells | pairs | coverage at 0.85 | precision at 0.85 | precision at 0.90 | precision at 0.95 |
+| --- | --- | --- | --- | --- | --- |
+| 8 400 | yes | 0.370 | 0.982 | 0.990 | 0.996 |
+| 6 032 | no | 0.273 | **0.996** | 0.994 | 1.000 |
+
+The pairs buy coverage and cost precision: teaching the net on the hardest contrast cases makes it commit where it
+should abstain. Precision above 99.5% at the 0.85 floor is reachable only by accepting about a quarter of the digits,
+and a number is only read when *every* cell in it is accepted, so at that coverage a three-digit reading survives about
+2% of the time. **That is the honest ceiling**: on this training set, precision at a useful coverage is not available,
+and the model is not the limit - the data is.

@@ -348,7 +348,7 @@ DISTRACTORS = ["blank", "letter", "partial", "double", "blob", "edge"]
 CONFUSABLE = [("0", "8"), ("5", "6"), ("6", "8"), ("3", "9"), ("0", "9"), ("2", "8"), ("1", "7"), ("3", "8")]
 
 
-def digit_cells(out: Path, count: int, seed: int) -> int:
+def digit_cells(out: Path, count: int, seed: int, pair_share: float = 0.20) -> int:
     """Write `count` labelled glyph cells: every digit, plus the things that are not a digit."""
     rng = random.Random(seed)
     labels = {}
@@ -360,7 +360,7 @@ def digit_cells(out: Path, count: int, seed: int) -> int:
     # A fifth of the budget goes to the cases that are actually confusable: each pair that differs by one bar, drawn at
     # the faint end and the strong end of the contrast range on purpose. A classifier trained on the easy middle of the
     # distribution is confident and wrong at the edges, and the edges are what a dim backlit LCD looks like.
-    hard = max(1, int(count * 0.20))
+    hard = max(0, int(count * pair_share))
     for a, b in CONFUSABLE:
         for digit in (a, b):
             jobs.append((digit, max(1, hard // (2 * len(CONFUSABLE))), 0.16))
@@ -402,13 +402,16 @@ def main(argv=None) -> int:
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--severity", default="normal", choices=["mild", "normal", "heavy"])
     ap.add_argument("--digit-cells", action="store_true", help="one labelled glyph per image, for the classifier")
+    ap.add_argument("--pair-share", type=float, default=0.20,
+                    help="digit-cell mode: share of the budget spent on one-bar-different pairs at both ends of the "
+                         "contrast range (0 turns it off, which is how its effect is measured)")
     a = ap.parse_args(argv)
     if a.out is None:
         ap.error("an output directory is required")
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     if a.digit_cells:
-        return digit_cells(out, a.count or 6000, a.seed)
+        return digit_cells(out, a.count or 6000, a.seed, a.pair_share)
     count = a.count if a.count is not None else 60
     rng = random.Random(a.seed)
     labels = {}
