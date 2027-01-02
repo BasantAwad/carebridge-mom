@@ -46,6 +46,9 @@ def main(argv=None) -> int:
     ap.add_argument("--max-confident-error", type=float, default=0.0)
     a = ap.parse_args(argv)
     labels, preds = (json.load(open(x, encoding="utf8")) for x in (a.labels, a.predictions))
+    # A labels file carries its own notes under keys starting with "_" ("_comment": how the values were read, who read
+    # them, and that they are a real person's data). Those are notes, not photos, and scoring them crashes the run.
+    labels = {k: v for k, v in labels.items() if not k.startswith("_")}
     if not labels:
         print("no labels: nothing to evaluate", file=sys.stderr)
         return 2
