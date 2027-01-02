@@ -45,3 +45,16 @@ Nothing in the app currently extracts a value or a medication from an image or f
 pictures and reads nothing (ADR-011), and the voice tile was removed because the platform's recogniser is the system's,
 not the app's (ADR-012). The rules below apply the day either returns.
 Any value or medication extracted by OCR/VLM/voice must be shown to a human next to the source image and confirmed before it is saved. Low confidence (< 0.85) or out-of-range → reject and ask for manual entry.
+
+**5.1 The photo is shown beside the number, always.** Any number the app offers from a photograph is displayed with
+that photograph on the same screen - not a thumbnail behind a tap, not a number that survives the photo being removed.
+This is already done for the confirm step of a CRITICAL reading (`web/src/app.js`, `readingScreen`): the numbers being
+confirmed are shown back with the photo she took, because she is the check on the number and cannot be that check on a
+number she cannot see next to the display it came from. A reading that came from a photo is never shown without it.
+
+**5.2 The app never computes, suggests or adjusts a dose.** It reads a display and logs the reading. It does not turn
+a glucose value into insulin units, a sliding scale, a correction or a "take one more", and it does not suggest a
+medication change because of a reading. Dose times and amounts are entered by the caregiver and never derived from a
+measurement, a photo or a threshold. Alerts say that a reading is outside the family's thresholds and that the doctor
+should be asked; they never say what to take. This restates AGENTS.md 2 (no medical advice generation) for the reading
+path specifically, because a photo reader is the feature that would make a computed dose look authoritative.

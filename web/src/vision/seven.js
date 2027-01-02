@@ -397,7 +397,7 @@ export function segmentBand(mask, w, band, span, opts = {}) {
       if (learned && !gapsClean(s, W, H, cells, band)) continue;
       // The layout is about to be scored; before it counts, every cell in it has to give the same answer in two more
       // boxes a few percent away. A digit that only exists at one exact offset is a coincidence, not a reading.
-      if (learned) {
+      if (learned && opts.verify) {
         let agreed = true;
         for (const c of cells) {
           const v = scoreCellAgreed(opts.R, w, band.y1 + 1, c.cell.x0, c.cell.y0, cw, ch, opts.weights);
@@ -542,6 +542,14 @@ export function readAt(mask, w, h, opts = {}) {
     const line = readBand(mask, w, digitBand, { x0: g.x0, x1: g.x1, dots }, { weights: opts.weights, R, floor: opts.floor });
     if (line) lines.push(line);
   }
+  // A meter's reading is the largest thing on its display. The date and time printed above it, and a label beside it,
+  // are smaller rows that a classifier reads as digits just as happily - on a real photograph that is how a printed
+  // "12:47" became a glucose value. A row less than half the height of the tallest row of digits on the display is
+  // text, not the reading, and is dropped before the parser ever sees it.
+  if (opts.weights && lines.length > 1) {
+    const tallest = Math.max(...lines.map(l => l.h));
+    return { lines: lines.filter(l => l.h >= 0.45 * tallest) };
+  }
   return { lines };
 }
 
@@ -561,7 +569,7 @@ export function rotateQuarter(gray, w, h, times = 1) {
  * pass is tried first and a quarter turn each way only if that finds nothing worth having.
  * Returns {lines, quality, rotated} with the numbers largest-and-highest first.
  */
-export function readDisplayTemplate(gray, w, h, { enough = 3.4, accept = lines => (lines.length ? 1 : 0), weights = null } = {}) {
+export function readDisplayTemplate(gray, w, h, { enough = 3.4, accept = lines => (lines.length ? 1 : 0), weights = null, verify = false } = {}) {
   // `accept` lets the caller say what a good reading looks like (the parser knows that 888 is not a blood pressure),
   // so a confident but impossible answer from one polarity cannot beat a plausible one from the other.
   const score = lines => accept(lines) * lines.reduce((s, l) => s + l.conf * Math.min(l.digits, 4), 0);
@@ -579,7 +587,7 @@ export function readDisplayTemplate(gray, w, h, { enough = 3.4, accept = lines =
     const [t1, t2] = threeTone(view.gray, view.w, view.h);
     for (const [dark, t] of [[true, t1], [false, t2]]) {
       const lines = readAt(toneMask(view.gray, view.w, view.h, { dark, t }), view.w, view.h,
-        weights ? { weights, gray: view.gray } : {}).lines;
+        weights ? { weights, gray: view.gray, verify } : {}).lines;
       const quality = score(lines);
       if (quality > best.quality) best = { lines, quality, rotated: deg, dark, panel };
       if (best.quality >= enough) break;
@@ -649,6 +657,25 @@ export function panels(gray, w, h, max = 3) {
     }
     comps.push({ n, x0, y0, x1, y1 });
   }
+  // A display is not only flat inside, it has an edge all the way round it - a bezel, a shadow, the step down to the
+  // body. That is what a tablecloth does not have, and it is why "the largest smooth rectangle" kept coming back with
+  // the cloth: flatness alone cannot tell the glass from the table it is lying on.
+  const grad = new Float32Array(w * h);
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      grad[y * w + x] = Math.abs(gray[y * w + x + 1] - gray[y * w + x - 1]) + Math.abs(gray[(y + 1) * w + x] - gray[(y - 1) * w + x]);
+    }
+  }
+  const perimeterEdge = box => {
+    let sum = 0, n = 0;
+    for (let x = box.x0; x <= box.x1; x += 2) { sum += grad[box.y0 * w + x] + grad[box.y1 * w + x]; n += 2; }
+    for (let y = box.y0; y <= box.y1; y += 2) { sum += grad[y * w + box.x0] + grad[y * w + box.x1]; n += 2; }
+    const mean = n ? sum / n : 0;
+    let inner = 0, m = 0;
+    for (let y = box.y0 + 4; y < box.y1 - 4; y += 4) for (let x = box.x0 + 4; x < box.x1 - 4; x += 4) { inner += grad[y * w + x]; m++; }
+    const inside = m ? inner / m : 1;
+    return mean / (inside + 2);                  // an edge round the whole box, relative to what is inside it
+  };
   const out = [];
   for (const c of comps) {
     const bw = c.x1 - c.x0 + 1, bh = c.y1 - c.y0 + 1;
@@ -657,10 +684,12 @@ export function panels(gray, w, h, max = 3) {
     if (fill < 0.45 || aspect < 0.35 || aspect > 6) continue;
     if (c.n * bs * bs < 0.015 * w * h) continue;
     const box = {
-      x0: c.x0 * bs, y0: c.y0 * bs,
-      x1: Math.min(w - 1, (c.x1 + 1) * bs - 1), y1: Math.min(h - 1, (c.y1 + 1) * bs - 1),
+      x0: Math.max(1, c.x0 * bs), y0: Math.max(1, c.y0 * bs),
+      x1: Math.min(w - 2, (c.x1 + 1) * bs - 1), y1: Math.min(h - 2, (c.y1 + 1) * bs - 1),
     };
-    out.push({ ...box, score: fill * Math.sqrt((box.x1 - box.x0) * (box.y1 - box.y0)) });
+    if (box.x1 - box.x0 < 8 || box.y1 - box.y0 < 8) continue;
+    const edge = perimeterEdge(box);
+    out.push({ ...box, edge, score: fill * Math.sqrt((box.x1 - box.x0) * (box.y1 - box.y0)) * Math.min(4, 0.6 + edge) });
   }
   out.sort((a, b) => b.score - a.score);
   return out.slice(0, max);
@@ -800,10 +829,14 @@ export function readRowLearned(R, w, h, band, weights, floor = LEARNED_FLOOR) {
 
 /** Every number one response map contains, best first. */
 export function readAtLearned(R, w, h, weights, floor = LEARNED_FLOOR) {
-  const lines = [];
+  let lines = [];
   for (const band of rowsOf(R, w, h)) {
     const line = readRowLearned(R, w, h, band, weights, floor);
     if (line) lines.push(line);
+  }
+  if (lines.length > 1) {                       // a reading is the largest thing on the display, not its date line
+    const tallest = Math.max(...lines.map(l => l.h));
+    lines = lines.filter(l => l.h >= 0.45 * tallest);
   }
   // Two rows can be read from the same digits twice when a band splits; keep the strongest per horizontal span.
   lines.sort((a, b) => b.h - a.h || a.y0 - b.y0);
@@ -866,8 +899,12 @@ export function readDisplayLearned(gray, w, h, { weights = WEIGHTS, floor = LEAR
 export function readDisplay(gray, w, h, opts = {}) {
   const { reader = 'template', ...rest } = opts;
   if (reader === 'learned') return readDisplayLearned(gray, w, h, rest);
+  if (reader === 'hybrid-agreed') return readDisplayTemplate(gray, w, h, { ...rest, weights: rest.weights || WEIGHTS, verify: true });
   // 'hybrid' is the grid decoder's front end with the classifier scoring each cell: the layout that already works on
   // a simulated capture, and the digit judgement that does not need the bars to be exactly where they were assumed.
   if (reader === 'hybrid') return readDisplayTemplate(gray, w, h, { ...rest, weights: rest.weights || WEIGHTS });
+  // 'hybrid-agreed' is the same with every returned digit asked again at two boxes a few percent away. It is an option
+  // and not the default because it removes the confident errors by removing almost every reading: 2 of 20 simulated
+  // photos against the plain hybrid's 14. Worth measuring, not worth shipping blind.
   return readDisplayTemplate(gray, w, h, rest);
 }

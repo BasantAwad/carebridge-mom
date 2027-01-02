@@ -265,7 +265,14 @@ function readingScreen() {
     if (sev === 'INVALID') { msg.textContent = T.invalidReading; return; } // never auto-log implausible values
     if (sev.startsWith('CRITICAL') && !confirmed) { // neutral double-check only; no clinical advice (needs physician sign-off)
       msg.className = 'msg'; msg.textContent = T.confirmReading;
-      box.replaceChildren(btn(T.confirmYes, () => save(true), 'green'), btn(T.confirmAgain, () => { box.replaceChildren(); msg.textContent = ''; }, 'ghost'));
+      // SAFETY.md 5: the numbers she is being asked to confirm are shown back to her, and the photo she took of the
+      // meter is shown beside them. She is the check on the number, and she cannot be that check on a number she
+      // cannot see next to the display it came from. No advice, no interpretation: the same digits, and the picture.
+      const shown = isBP ? `${v('sys')} / ${v('dia')}${v('pulse') ? ` · ${v('pulse')}` : ''}` : `${v('glu')}`;
+      const check = h('div', { className: 'confirm-check' }, h('p', { className: 'confirm-values', textContent: shown }));
+      const shot = photo.shot();
+      if (shot) check.append(photoThumb({ blob: shot.blob, taken_at_utc: shot.taken_at_utc }, { onClick: () => photoViewer(shot, {}) }));
+      box.replaceChildren(check, btn(T.confirmYes, () => save(true), 'green'), btn(T.confirmAgain, () => { box.replaceChildren(); msg.textContent = ''; }, 'ghost'));
       return;
     }
     box.replaceChildren();

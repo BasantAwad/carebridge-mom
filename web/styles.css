@@ -161,3 +161,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .row.range { margin-block:var(--s3); }
 .bar-num { font-weight:800; font-variant-numeric:tabular-nums; }
 @media print { .toast { display:none; } }
+
+/* The confirm step for a critical reading: the numbers she is confirming, and the photo of the meter beside them
+   (SAFETY.md 5.1). Large enough to check a display against, never smaller than a legible thumbnail. */
+.confirm-check { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin: 12px 0; }
+.confirm-values { font-size: 2rem; font-weight: 700; margin: 0; letter-spacing: 0.02em; }
+.confirm-check .thumb img { width: 128px; height: 96px; }

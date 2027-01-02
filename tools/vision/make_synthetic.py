@@ -217,7 +217,7 @@ def _glyph_polys(segs, x, y, w, h, t, shear):
     return out
 
 
-def render_digit_cell(rng, cls):
+def render_digit_cell(rng, cls, contrast=None):
     """One labelled glyph cell. `cls` is "0".."9" for a digit, or a distractor kind (see DISTRACTORS)."""
     ch = rng.randint(44, 70)                                  # glyph height in pixels
     pitch = ch * rng.uniform(1.02, 1.45)                      # cell width the reader will use
@@ -229,7 +229,7 @@ def render_digit_cell(rng, cls):
     jitter = lambda c: tuple(max(0, min(255, int(v + rng.uniform(-10, 10)))) for v in c)
     glass = jitter(glass)
     # The lit segment is the glass colour scaled down: it blocks the backlight, so what is left is a fraction of it.
-    k = rng.uniform(0.12, 0.85)
+    k = rng.uniform(0.12, 0.85) if contrast is None else contrast
     ink = tuple(max(0, min(255, int(v * k + rng.uniform(-8, 8)))) for v in glass)
     ghost = tuple(int(g * 0.92 + i * 0.08) for g, i in zip(glass, ink))   # unlit segments are faintly visible
     show_ghost = rng.random() < 0.30
@@ -343,16 +343,28 @@ def render_digit_cell(rng, cls):
 
 DISTRACTORS = ["blank", "letter", "partial", "double", "blob", "edge"]
 
+# Pairs that differ by one bar: the shapes a classifier mixes up. Taken from the seven-segment alphabet itself rather
+# than from a confusion table, so the list is a fact about the font, not a guess about a model.
+CONFUSABLE = [("0", "8"), ("5", "6"), ("6", "8"), ("3", "9"), ("0", "9"), ("2", "8"), ("1", "7"), ("3", "8")]
+
 
 def digit_cells(out: Path, count: int, seed: int) -> int:
     """Write `count` labelled glyph cells: every digit, plus the things that are not a digit."""
     rng = random.Random(seed)
     labels = {}
-    per_digit = max(1, int(count * 0.85 / 10))
+    per_digit = max(1, int(count * 0.62 / 10))
     n_unsure = max(6, count - per_digit * 10)
     jobs = []
     for d in range(10):
         jobs += [(str(d), per_digit)]
+    # A fifth of the budget goes to the cases that are actually confusable: each pair that differs by one bar, drawn at
+    # the faint end and the strong end of the contrast range on purpose. A classifier trained on the easy middle of the
+    # distribution is confident and wrong at the edges, and the edges are what a dim backlit LCD looks like.
+    hard = max(1, int(count * 0.20))
+    for a, b in CONFUSABLE:
+        for digit in (a, b):
+            jobs.append((digit, max(1, hard // (2 * len(CONFUSABLE))), 0.16))
+            jobs.append((digit, max(1, hard // (2 * len(CONFUSABLE))), 0.72))
     # Not an even split: a cell holding half of each of two digits is the one mistake that produces a *shorter*
     # number, and a shorter number is a confident wrong reading rather than an abstention. A cell that is half off the
     # glass is the same kind of trouble at the edge of a display.
@@ -361,9 +373,11 @@ def digit_cells(out: Path, count: int, seed: int) -> int:
     for kind in DISTRACTORS:
         jobs.append((kind, max(1, round(n_unsure * WEIGHT[kind] / total_w))))
     i = 0
-    for cls, n in jobs:
+    for job in jobs:
+        cls, n = job[0], job[1]
+        contrast = job[2] if len(job) > 2 else None
         for _ in range(n):
-            img, box = render_digit_cell(rng, cls)
+            img, box = render_digit_cell(rng, cls, contrast)
             name = f"cell_{i:05d}"
             i += 1
             quality = rng.choice([58, 70, 82, 90])
