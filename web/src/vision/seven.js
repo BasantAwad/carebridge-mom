@@ -864,7 +864,7 @@ export function readAtLearned(R, w, h, weights, floor = LEARNED_FLOOR) {
  * frame, and the reading that scores best wins. On these photographs the panel finder alone is exactly what used to
  * fail - it returns the tablecloth - so a reader that depends on it being right cannot work.
  */
-export function readDisplayLearned(gray, w, h, { weights = WEIGHTS, floor = LEARNED_FLOOR, rotations = true, sat = null } = {}) {
+export function readDisplayLearned(gray, w, h, { weights = WEIGHTS, floor = LEARNED_FLOOR, rotations = true, sat = null, kind = null } = {}) {
   const radii = [3, 6, 12, 24];
   const score = lines => lines.reduce((s, l) => s + l.conf * Math.min(l.digits, 4) * Math.sqrt(l.h), 0);
   const tryOnce = (g, W, H) => {
@@ -894,8 +894,18 @@ export function readDisplayLearned(gray, w, h, { weights = WEIGHTS, floor = LEAR
       if (best.lines.length) break;
     }
   }
+  let lines = best.lines.sort((a, b) => b.h - a.h || a.y0 - b.y0);
+  // What the screen asked for is a check the reader gets for nothing. A monitor shows three rows of numbers; a glucose
+  // meter shows one. So when she pressed سكر and the picture holds two rows of about the same size, this is not a
+  // glucose reading and no number is offered - which is the check that would have stopped a monitor's pulse being
+  // handed back as a glucose value on a real photograph.
+  if (kind === 'G' && lines.length > 1) {
+    const tallest = lines[0].h;
+    if (lines.filter(l => l.h >= 0.8 * tallest).length > 1) lines = [];
+  }
+  if (kind === 'BP' && lines.length < 2) lines = [];
   return {
-    lines: best.lines.sort((a, b) => b.h - a.h || a.y0 - b.y0),
+    lines,
     quality: Math.round(best.quality), rotated, panel: best.panel, reader: 'learned',
   };
 }

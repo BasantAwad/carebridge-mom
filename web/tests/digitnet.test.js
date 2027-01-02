@@ -144,7 +144,7 @@ test('percentile of a flat buffer is that value, and of a ramp is near the fract
 
 // ---- the guide box -------------------------------------------------------------------------------------------
 
-import { GUIDE_BOX, guideBox, cropToBox, readGuide } from '../src/vision/guide.js';
+import { GUIDE_BOX, guideBox, cropToBox, readGuide, clampBox, boxFromDrag } from '../src/vision/guide.js';
 
 test('the guide box is inside the frame and keeps its shape', () => {
   const b = guideBox(400, 300);
@@ -173,4 +173,24 @@ test('a guide-box read is marked unmeasured, because no photograph has been take
   assert.deepEqual(r.lines, []);
   assert.equal(r.measured, false);
   assert.deepEqual(r.box, guideBox(w, h));
+});
+
+test('a dragged box is kept inside the frame and never becomes a sliver', () => {
+  const b = boxFromDrag(120, 90, 20, 10, 100, 80);      // dragged up and to the left, past the corner
+  assert.equal(b.x0, 20); assert.equal(b.y0, 10);
+  assert.ok(b.x1 <= 100 && b.y1 <= 80);
+  const tiny = boxFromDrag(10, 10, 11, 11, 100, 80);    // a tap, not a drag
+  assert.ok(tiny.x1 - tiny.x0 >= 10 && tiny.y1 - tiny.y0 >= 8, JSON.stringify(tiny));
+  const outside = boxFromDrag(-50, -50, 500, 500, 100, 80);
+  assert.deepEqual(outside, { x0: 0, y0: 0, x1: 100, y1: 80 });
+});
+
+test('the learned stage refuses a glucose reading when the screen asked for sugar and the picture holds two rows', () => {
+  // A monitor's three rows read as numbers is exactly the shape that handed back a pulse as a glucose value. The kind
+  // the screen already knows is a free check, so it is asked for here.
+  const w = 300, h = 200;
+  const g = new Uint8Array(w * h).fill(190);
+  const r = readDisplayLearned(g, w, h, { kind: 'G' });
+  assert.deepEqual(r.lines, []);
+  assert.deepEqual(readDisplayLearned(g, w, h, { kind: 'BP' }).lines, []);
 });

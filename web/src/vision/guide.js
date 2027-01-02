@@ -29,6 +29,25 @@ export function guideBox(w, h, box = GUIDE_BOX) {
   };
 }
 
+/**
+ * A box dragged into place, kept legal: inside the frame, and never smaller than a tenth of it in either direction.
+ * Separated from the dragging itself so the arithmetic can be tested without a browser, which is the only part of this
+ * that can be tested here.
+ */
+export function clampBox(box, w, h, { min = 0.10 } = {}) {
+  const minW = Math.max(8, min * w), minH = Math.max(8, min * h);
+  let x0 = Math.min(Number(box.x0) || 0, w - minW), y0 = Math.min(Number(box.y0) || 0, h - minH);
+  let x1 = Math.max(Number(box.x1) || minW, x0 + minW), y1 = Math.max(Number(box.y1) || minH, y0 + minH);
+  x0 = Math.max(0, Math.min(w - minW, x0)); y0 = Math.max(0, Math.min(h - minH, y0));
+  x1 = Math.max(x0 + minW, Math.min(w, x1)); y1 = Math.max(y0 + minH, Math.min(h, y1));
+  return { x0: Math.round(x0), y0: Math.round(y0), x1: Math.round(x1), y1: Math.round(y1) };
+}
+
+/** A drag from one corner to the other, as a box: the gesture the crop step is made of. */
+export function boxFromDrag(ax, ay, bx, by, w, h) {
+  return clampBox({ x0: Math.min(ax, bx), y0: Math.min(ay, by), x1: Math.max(ax, bx), y1: Math.max(ay, by) }, w, h);
+}
+
 /** The pixels inside the box, and nothing else. Outside is not blanked, it is not carried: the reader cannot see it. */
 export function cropToBox(gray, w, h, box) {
   const b = box || guideBox(w, h);

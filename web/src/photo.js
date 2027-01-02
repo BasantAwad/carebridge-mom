@@ -119,7 +119,7 @@ function fileInput(camera) {
 
 /** The camera control on a form: «صوّر» (camera), «من الصور» (library), then thumbnail + retake + remove.
  *  It holds the shot in memory only; the caller stores it with the record it belongs to. */
-export function photoField({ label = T.photoTake } = {}) {
+export function photoField({ label = T.photoTake, guide = false } = {}) {
   let pending = null;
   const el = h('div', { className: 'photo-field' });
   const cam = fileInput(true), lib = fileInput(false);

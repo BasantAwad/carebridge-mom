@@ -24,14 +24,19 @@ def score(labels: dict, preds: dict) -> dict:
         fields = FIELDS[truth["kind"]]  # KeyError on an unknown kind is deliberate: bad labels must not pass silently
         p = preds.get(name) or {}
         vals = [p.get(f) for f in fields]
+        # A label may leave a field out (a monitor's pulse, when the screen did not show one). That field is not
+        # scored for that photo rather than crashing the run: a missing ground truth is not a wrong answer, and a
+        # harness that dies on it hides every number behind it.
         for f, v in zip(fields, vals):
+            if f not in truth:
+                continue
             per[f]["n"] += 1
             per[f]["exact"] += v is not None and v == truth[f]
         if p.get("kind") not in (None, truth["kind"]) and any(v is not None for v in vals):
             confident_wrong += 1
         elif all(v is None for v in vals):
             abstained += 1
-        elif all(v == truth[f] for f, v in zip(fields, vals)):
+        elif all(v == truth.get(f) for f, v in zip(fields, vals)):
             full_exact += 1
         else:
             confident_wrong += 1  # answered, and at least one number is wrong (partial answers count as answers)
