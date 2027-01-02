@@ -106,6 +106,12 @@ table { width:100%; border-collapse:collapse; background:var(--card); } td { bor
 /* the notification question: a card she can answer, not a modal that blocks the app */
 .card.ask { border-color:var(--accent); }
 
+/* the morning line: a warm note from her daughter. No button and no badge on purpose, so it cannot read as a
+   question or a task; the accent-soft background is the same tested pair the hero card uses (theme.test.js). */
+.card.greet { background:var(--accent-soft); border-color:transparent; box-shadow:none; padding:var(--s4) var(--s6);
+  border-inline-start:6px solid var(--accent); }   /* a note in the margin, not another status card */
+.card.greet p { font-weight:700; }
+
 /* a11y */
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline:4px solid var(--accent); outline-offset:3px; }
 @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }

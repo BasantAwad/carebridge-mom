@@ -26,7 +26,7 @@ from .thresholds import load_thresholds
 
 class Event(BaseModel):
     event_id: str = Field(min_length=8, max_length=64)
-    entity: Literal["health_measurement", "dose_log", "medication", "schedule", "sos"]
+    entity: Literal["health_measurement", "dose_log", "medication", "schedule", "sos", "greeting_pref"]
     op: Literal["UPSERT"] = "UPSERT"
     payload: dict[str, Any]
 

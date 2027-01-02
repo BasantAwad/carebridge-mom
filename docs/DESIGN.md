@@ -20,7 +20,8 @@ Applies the principles of the vendored skill `.claude/skills/mobile-app-ui-desig
 4. **Friendly Egyptian Arabic copy** ("صباح الخير يا ماما"); addresses the mother by a name the caregiver/mother can set.
 5. **Designed empty states** with guidance instead of blank screens.
 6. **Never rely on colour alone:** every status has an icon and a word.
-7. **Customisable per device:** theme (Light / Warm / Dark), accent colour (6), text size (3), mother's name. Stored in `localStorage` (`cbm_ui`); never sent to the server.
+7. **Customisable per device:** theme (Light / Warm / Dark), accent colour (6), text size (3), mother's name. Stored in `localStorage` (`cbm_ui`); never sent to the server. The one exception is the morning line's on/off switch, which *is* sent (a queued `greeting_pref` event) because the server has to stop pushing it.
+8. **One warm line, never a task:** the morning line (ADR-009) sits under the greeting as a soft `accent-soft` card with no button, no badge and no icon, so it cannot read as a question. It is the only text on the home screen that is not an action or a status.
 
 ## Tokens
 - Spacing (8-pt grid): `--s1 4px, --s2 8px, --s3 12px, --s4 16px, --s6 24px, --s8 32px`.

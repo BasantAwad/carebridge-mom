@@ -6,6 +6,7 @@ data/
 node_modules/
 *.sqlite3*
 web/thresholds.default.json
+web/greetings.json
 web/drug_catalog.json
 
 # P3-0 eval data = health data, never commit

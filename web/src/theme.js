@@ -20,7 +20,8 @@ export const ACCENTS = [
 ];
 
 export const SIZES = { normal: { px: 20, name_ar: 'عادي' }, large: { px: 24, name_ar: 'كبير' }, xlarge: { px: 28, name_ar: 'كبير جدًا' } };
-export const DEFAULTS = { theme: 'navy', accent: 'navy', size: 'normal', name: 'ماما', cg: 'بنتي' };
+// `greet`: the morning line on/off. Per device like the rest, and mirrored to the server so the push stops too.
+export const DEFAULTS = { theme: 'navy', accent: 'navy', size: 'normal', name: 'ماما', cg: 'بنتي', greet: 'on' };
 
 // Bumped when the default look changes, so a phone that never picked a look follows it once.
 export const SETTINGS_VERSION = 2;
@@ -43,6 +44,7 @@ export function normalizeSettings(raw) {
     size: r.size in SIZES ? r.size : DEFAULTS.size,
     name: name || DEFAULTS.name,
     cg: CG_WORDS.includes(r.cg) ? r.cg : DEFAULTS.cg,
+    greet: r.greet === 'off' ? 'off' : DEFAULTS.greet,
   };
 }
 

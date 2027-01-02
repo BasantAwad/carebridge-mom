@@ -10,7 +10,8 @@
 ## For the owner
 - [x] Free HTTPS path: Tailscale Funnel chosen as recommended (verified in DEPLOY_FREE.md); owner to confirm.
 - [ ] Is a PC/laptop available 24/7 at home for the server?
-- [ ] Mom's phone model/OS version (iPhone ≥ 16.4 needed for Web Push)? Caregiver Samsung model/One UI version?
+- [x] Mom's phone model/OS version (iPhone ≥ 16.4 needed for Web Push)? **iPhone 11, iOS 27.3.1** (read from the About screen, 2027-01-02). The PWA must be installed to the Home Screen for any push, the alarm included.
+- [ ] Is 09:00 the right morning hour for the line, or is it too late/too early for her day (fajr, breakfast, the morning dose)?
 - [ ] Prescription brand names to seed (verified from the actual boxes).
 
 ## Technical `TODO(verify)`
@@ -25,3 +26,6 @@
 - [ ] Does her phone keep the app's timers running in the background long enough for a late alarm, or does it need the push (Samsung One UI battery optimisation)?
 - [ ] Chart axis labels are 13 px (caregiver only); confirm legibility on the real phone.
 - [ ] ntfy `Title` RFC-2047 header for Arabic: verify rendering on both phones.
+- [ ] The morning line on her iPhone (ADR-009): does a pushed line arrive on the installed PWA, does the silent switch mute it as expected, and does it group under رعاية ماما rather than stacking 12 separate banners over a fortnight?
+- [ ] Does the greeting ever land while the app is in the foreground on iOS (where the service worker shows it too)? If it looks like a duplicate of the on-screen line, suppress the push whenever the device heartbeat is fresh — the code already skips the push after a morning heartbeat, so this is only about a phone that polls from the background.
+- [ ] The bank's Egyptian register: is «ست الكل» / «ست البيت» right for her, or does the family use another word? (Owner's call, one line in `shared/greetings.json`.)

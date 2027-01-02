@@ -52,3 +52,23 @@ mechanisms behind one rule: **ring only for a dose that is due and not logged, a
 - **Cost:** no new dependency, no schema change (`logged_via` stays `BIG_BUTTON`; the CHECK constraint is unchanged).
 - **Known limit (README table):** the notification sound is the phone's, silent mode still wins, and a closed PWA
   cannot ring at all without the push. The caregiver alert and the always-visible due list remain the safety net.
+
+## ADR-009 — The morning line: one warm sentence, deterministic, off by one tap
+The owner asked for small affectionate notifications in Egyptian Arabic («صباح الفل يا ست الكل», «وحشاني»).
+- **Voice.** Egyptian, spoken, daughter to mother. Short lines, no question marks, no health words, nothing to
+  answer. The bank and the timing live in `shared/greetings.json`; `validate_bank` refuses a question, a health
+  word, a duplicate, a multi-line entry, or fewer than three lines (below three, "never twice in a row" is a loop).
+- **One rotation, two languages.** A 32-bit LCG plus Fisher-Yates, seeded by the cycle number, implemented in
+  `backend/app/greetings.py` and `web/src/greeting-logic.js` and pinned together by `shared/greeting_vectors.json`
+  — the same pattern the clinical thresholds use. She must never get a push and then open the app to other words.
+- **Schedule.** Base 09:00 local (after breakfast, after the morning dose), 20-minute steps to 10:30, and a
+  40-minute guard around every dose reminder (the dose time and each reminder offset). No room → no greeting that
+  day. Marked sent *before* sending: one a day at most beats a retry, and a missed push still leaves the line on
+  the home screen. Skipped when her phone already opened the app that morning.
+- **Push shape.** `{title: line, body: "", url: "./", kind: "greeting"}`: no alarm flag, no `tag`, no `renotify`,
+  no `requireInteraction`, no `vibrate`. iOS ignores most of those, silent mode wins over all of them, and a greeting
+  must never look urgent.
+- **Off.** Three layers, because "permanent" has to survive a dead connection, a stale server and a shell upgrade:
+  the per-device setting (`cbm_ui.greet`), a `cbm-prefs` cache entry the service worker reads before showing a
+  pushed line, and a queued `greeting_pref` event the server applies to `kv('greeting')`.
+- **Cost.** No new dependency, no schema change: `kv`, the outbox, the sync event and the push path already exist.

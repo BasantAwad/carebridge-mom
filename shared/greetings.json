@@ -1,0 +1,32 @@
+{
+  "_comment": "The morning line: one short warm Egyptian-Arabic sentence from the daughter to her mother. Loaded by BOTH the server (backend/app/greetings.py) and the phone (web/src/greeting-logic.js), so the notification and the line on the home screen are always the same words for the same morning. Rules: short, spoken Egyptian, never a question, never a health check, never advice. See docs/DECISIONS.md ADR-009.",
+  "version": 1,
+  "epoch": "2026-01-01",
+  "morning": {
+    "_why": "09:00 local is after breakfast and after the morning medication, and it is not a notification-slot time. The greeting steps later only to stay clear of a dose reminder, and never past 10:30 or into the evening.",
+    "base_minute": 540,
+    "latest_minute": 630,
+    "step_minutes": 20,
+    "guard_minutes": 40,
+    "send_window_minutes": 10
+  },
+  "in_app": {
+    "_why": "When the app is open the line sits on the home screen, in the morning only: an evening 'good morning' is a bug.",
+    "first_hour": 5,
+    "last_hour": 12
+  },
+  "lines": [
+    "صباح الفل يا ست الكل",
+    "وحشاني يا ماما",
+    "صباحك خير وبركة يا ماما",
+    "يارب صباحك يكون حلو زي قلبك",
+    "صباح الخير يا حبيبة قلبي",
+    "صباحك فل يا ست البيت",
+    "بفكر فيكي وأنا بشرب قهوتي الصبح",
+    "إنتي أحلى حاجة في يومي",
+    "ربنا يرضي عليكي ويسعد صباحك",
+    "صباحك ياسمين يا ماما",
+    "وحشتني ضحكتك يا ماما",
+    "صباحك ورد يا أحلى ست في الدنيا"
+  ]
+}

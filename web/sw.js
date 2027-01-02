@@ -1,13 +1,17 @@
 // App-shell cache: the UI opens with no network. API calls are NEVER cached (health data freshness).
-const CACHE = 'cbm-shell-v9';
-const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'thresholds.default.json', 'drug_catalog.json',
+const CACHE = 'cbm-shell-v10';
+// Her own choices, kept across shell upgrades: the morning line's on/off lives here so a pushed greeting can be
+// stopped on the phone itself, without waiting for the server to hear about it.
+const PREFS = 'cbm-prefs';
+const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'thresholds.default.json', 'greetings.json', 'drug_catalog.json',
   'src/app.js', 'src/api.js', 'src/appearance.js', 'src/alarm.js', 'src/alarm-logic.js', 'src/audio.js', 'src/catalog.js',
   'src/dom.js', 'src/icons.js', 'src/theme.js', 'src/ui-logic.js', 'src/caregiver.js', 'src/db.js', 'src/guard.js', 'src/i18n.js', 'src/push.js',
+  'src/greeting.js', 'src/greeting-logic.js',
   'src/speech.js', 'src/sync.js', 'src/thresholds.js', 'src/util.js', 'src/chart.js', 'src/rejected.js', 'src/diagnostics.js', 'src/drugs.js', 'src/readings.js'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(
-  caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
+  caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== PREFS).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return; // backend calls go straight to network
@@ -19,9 +23,24 @@ self.addEventListener('fetch', e => {
 // supported. A web page cannot choose the notification sound: the phone plays its own, and silent mode still wins.
 const ALARM_VIBRATE = [500, 200, 500, 200, 500, 200, 900];
 
+/** Has she switched the morning line off on this phone? The page mirrors the switch into this cache, because a
+ *  service worker cannot read localStorage; the server learns the same thing from the queued preference. */
+async function greetingMuted() {
+  try { return !!(await (await caches.open(PREFS)).match('greeting-off')); } catch { return false; }
+}
+
 self.addEventListener('push', e => {
   let d = { title: 'رعاية ماما', body: '' };
   try { d = { ...d, ...e.data.json() }; } catch { /* keep defaults */ }
+  // The morning line (backend/app/push.py::send_greeting). The plainest notification there is: no tag (iOS ignores
+  // replacement anyway, and a greeting is never urgent), no renotify, no requireInteraction, no vibration, and an
+  // empty body. It is a note from her daughter, not something to answer.
+  if (d.kind === 'greeting') {
+    e.waitUntil(greetingMuted().then(muted => muted ? undefined : self.registration.showNotification(d.title, {
+      body: d.body, dir: 'rtl', lang: 'ar-EG', data: { url: d.url || './' },
+    })));
+    return;
+  }
   const alarm = !!d.alarm;
   const opts = {
     body: d.body, dir: 'rtl', lang: 'ar-EG', tag: alarm ? 'cbm-alarm' : 'cbm-reminder', renotify: true,

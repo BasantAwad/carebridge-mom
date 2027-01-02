@@ -1,0 +1,61 @@
+{
+  "_comment": "Pinned rotation, generated from backend/app/greetings.py and asserted by BOTH backend/tests/test_greetings.py and web/tests/greeting.test.js. If the two languages ever drift, one of them goes red. Regenerate only when the bank or the algorithm changes on purpose.",
+  "days": [
+    {
+      "date": "2026-01-05",
+      "line": "صباحك ياسمين يا ماما"
+    },
+    {
+      "date": "2026-01-06",
+      "line": "صباح الفل يا ست الكل"
+    },
+    {
+      "date": "2026-01-07",
+      "line": "إنتي أحلى حاجة في يومي"
+    },
+    {
+      "date": "2026-01-08",
+      "line": "صباحك ورد يا أحلى ست في الدنيا"
+    },
+    {
+      "date": "2026-01-09",
+      "line": "صباحك فل يا ست البيت"
+    },
+    {
+      "date": "2026-01-10",
+      "line": "صباح الخير يا حبيبة قلبي"
+    },
+    {
+      "date": "2026-01-11",
+      "line": "وحشتني ضحكتك يا ماما"
+    },
+    {
+      "date": "2026-01-12",
+      "line": "بفكر فيكي وأنا بشرب قهوتي الصبح"
+    },
+    {
+      "date": "2026-01-13",
+      "line": "صباحك ورد يا أحلى ست في الدنيا"
+    },
+    {
+      "date": "2026-01-14",
+      "line": "صباحك خير وبركة يا ماما"
+    },
+    {
+      "date": "2026-01-15",
+      "line": "إنتي أحلى حاجة في يومي"
+    },
+    {
+      "date": "2026-01-16",
+      "line": "صباح الخير يا حبيبة قلبي"
+    },
+    {
+      "date": "2026-01-17",
+      "line": "وحشتني ضحكتك يا ماما"
+    },
+    {
+      "date": "2026-01-18",
+      "line": "وحشاني يا ماما"
+    }
+  ]
+}

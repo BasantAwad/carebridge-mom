@@ -17,6 +17,7 @@ I built it for my mother. She is Egyptian, she reads Arabic, and she is not goin
 - **Caregiver screens**, push reminders, refill alerts, and an alert when the phone goes quiet.
 - **Reading history** for both roles, so an alert saying "open the app to review the reading" leads somewhere.
 - **A printable summary** to take to the doctor.
+- **One warm line in the morning** from her daughter, in Egyptian Arabic, once a day, that she can switch off for good (see below).
 
 ## Alarms: what actually rings where
 
@@ -47,6 +48,30 @@ What the app does about that gap: the server marks an unlogged dose `MISSED` and
 always on the home screen, and the alarm rings when she reopens the app if the dose is still inside the 30-minute ring
 window. Older doses show as overdue rather than ringing.
 
+## The morning line
+
+Once a day, in the morning, her phone gets one short Egyptian-Arabic line from her daughter: «صباح الفل يا ست الكل»,
+«وحشاني يا ماما», that register. It is a note, not a reminder: no question, no button, no value, no drug name, and
+nothing the app expects her to answer.
+
+- **Morning only, and never on top of a dose.** The push starts at 09:00 her time, after breakfast and after the
+  morning medication, and steps later in 20-minute steps (never past 10:30) until it is 40 minutes clear of every
+  dose reminder that day. If the morning has no room, that day is skipped rather than stacked on a reminder.
+- **Once a day at most.** One push a morning, marked as sent before it goes out. If her phone has already opened the
+  app that morning the line is on the home screen already, so no push is sent.
+- **It changes.** The bank is 12 lines in `shared/greetings.json`. A shuffled bag plays each line once before any
+  comes back, and the seam between two bags is fixed so the same line never lands twice in a row. The server and the
+  phone run the same rotation over the same file, so the notification and the home screen always show the same words.
+- **Off means off.** Settings → المظهر → «رسالة الصبح» → «مش عايزاها». The line goes at once, the service worker stops
+  showing a pushed one (it reads the same switch from a cache entry, so this works with no connection), and the choice
+  is queued for the server, which stops sending. Nothing turns it back on but her tap.
+
+On an iPhone the pushed line behaves like any other notification, which means: it arrives only when رعاية ماما is
+installed to the Home Screen, iOS plays the app's own notification sound, the silent switch and Focus mute it, and a
+web page gets no vibration API. So the payload asks for none of that: no `tag`, no `renotify`, no
+`requireInteraction`, no `vibrate`. With the app open, the line simply sits under the greeting on the home screen, and
+it disappears at noon.
+
 ## Architecture
 
 ```
@@ -70,7 +95,7 @@ CBM_PATIENT_TOKEN=p CBM_CAREGIVER_TOKEN=c CBM_DB_PATH=../data/dev.sqlite3 \
   uvicorn app.main:app_factory --factory --reload
 
 # web, second terminal
-cp shared/thresholds.default.json web/
+cp shared/thresholds.default.json shared/greetings.json web/
 cd web
 npm test
 python3 -m http.server 5173
@@ -80,9 +105,9 @@ Open `http://localhost:5173`, then Settings, point the server at `http://localho
 
 ## Status
 
-Working and tested: the Arabic RTL PWA, medication scheduling with the double-dose guard, the dose alarm (local siren while open, Web Push while closed), BP and glucose entry, SOS, offline outbox sync, the FastAPI backend with server-side severity and missed-dose detection, caregiver screens, Web Push, refill and stale-phone alerts, the printable summary, and backups. 182 tests (82 backend, 100 web), plus a real-Chrome end-to-end smoke test. CI and the Pages deploy are green.
+Working and tested: the Arabic RTL PWA, medication scheduling with the double-dose guard, the dose alarm (local siren while open, Web Push while closed), the morning line, BP and glucose entry, SOS, offline outbox sync, the FastAPI backend with server-side severity and missed-dose detection, caregiver screens, Web Push, refill and stale-phone alerts, the printable summary, and backups. 205 tests (97 backend, 108 web), plus a real-Chrome end-to-end smoke test. CI and the Pages deploy are green.
 
-Not done: the drug catalog and interaction rules, the voice and photo features, and testing on a real iPhone and a real Samsung. The alarm is verified in code and in tests, **not yet on her actual phones**: see `docs/OPEN_QUESTIONS.md`. `docs/ROADMAP.md` has the order.
+Not done: the drug catalog and interaction rules, the voice and photo features, and testing on a real iPhone and a real Samsung. The alarm and the morning line are verified in code and in tests, **not yet on her actual phones**: see `docs/OPEN_QUESTIONS.md`. `docs/ROADMAP.md` has the order.
 
 ## Docs, in reading order
 

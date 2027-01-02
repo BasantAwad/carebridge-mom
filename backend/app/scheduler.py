@@ -12,7 +12,7 @@ import uuid
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from . import push
+from . import greetings, push
 from .config import Settings
 from .services import create_alert, utcnow
 from .thresholds import load_thresholds
@@ -109,6 +109,62 @@ def send_reminders(conn: sqlite3.Connection, settings: Settings, now_utc: dateti
     return sent
 
 
+def _kv(conn: sqlite3.Connection, key: str) -> str | None:
+    row = conn.execute("SELECT v FROM kv WHERE k=?", (key,)).fetchone()
+    return row["v"] if row else None
+
+
+def _opened_app_this_morning(conn: sqlite3.Connection, settings: Settings, local_now: datetime) -> bool:
+    """Has her phone already put the line on the screen today? Every authenticated patient request writes a
+    heartbeat, so a heartbeat after this morning's start means the app was open and she has read the line.
+    Sending it again by push would be the same sentence twice in one morning."""
+    row = conn.execute("SELECT last_seen_utc FROM device_state WHERE role='PATIENT'").fetchone()
+    if not row:
+        return False
+    morning = local_now.replace(hour=greetings.load_bank()["in_app"]["first_hour"], minute=0, second=0, microsecond=0)
+    seen = datetime.fromisoformat(row["last_seen_utc"]).astimezone(ZoneInfo(settings.timezone))
+    return seen >= morning
+
+
+def send_greeting(conn: sqlite3.Connection, settings: Settings, now_utc: datetime | None = None) -> int:
+    """One warm line in the morning: at most once a day, never at night, never on top of a dose reminder.
+
+    Quiet when: she switched it off, push is not configured, it is not this morning's minute, the line already
+    went out today, her phone already has the line on screen, or every candidate minute is taken by a dose.
+    """
+    if not push.configured(settings):
+        return 0
+    if not greetings.greeting_enabled(conn):
+        return 0
+    now_utc = now_utc or datetime.now(timezone.utc)
+    local_now = now_utc.astimezone(ZoneInfo(settings.timezone))
+    today = local_now.date()
+    if _kv(conn, greetings.GREETING_SENT_KV) == today.isoformat():
+        return 0
+    bank = greetings.load_bank()
+    offsets = load_thresholds()["medication"]["reminder_offsets_minutes"]
+    busy: list[int] = []
+    for _row, slot_local, _slot_utc, resolved in _slots_for_day(conn, settings, today):
+        if resolved:
+            continue
+        minute = slot_local.hour * 60 + slot_local.minute
+        busy.extend(minute + int(off) for off in offsets)
+    minute = greetings.greeting_minute(busy, bank)
+    if minute is None:
+        return 0
+    now_minute = local_now.hour * 60 + local_now.minute
+    if not (minute <= now_minute < minute + bank["morning"]["send_window_minutes"]):
+        return 0
+    if _opened_app_this_morning(conn, settings, local_now):
+        return 0
+    # Marked before sending: "at most one a day" matters more than a retry, and if the push fails she still has
+    # the line on the home screen. Two greetings in one morning would read like a machine.
+    conn.execute("INSERT INTO kv(k,v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+                 (greetings.GREETING_SENT_KV, today.isoformat()))
+    conn.commit()
+    return push.send_greeting(conn, settings, greetings.line_for_date(today, bank))
+
+
 def check_stale_device(conn: sqlite3.Connection, settings: Settings, now_utc: datetime | None = None) -> bool:
     """Dead-man's switch: alert once if the patient's phone has not contacted the server for stale_hours."""
     now_utc = now_utc or datetime.now(timezone.utc)
@@ -166,6 +222,7 @@ async def run_forever(conn: sqlite3.Connection, settings: Settings, interval_s: 
         try:
             check_missed_doses(conn, settings)
             send_reminders(conn, settings)
+            send_greeting(conn, settings)
             check_stale_device(conn, settings)
             send_digest(conn, settings)
             escalate_unacked(conn, settings)

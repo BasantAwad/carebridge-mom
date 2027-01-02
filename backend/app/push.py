@@ -22,9 +22,13 @@ DOSE_URL = "./?dose=1"
 ALARM_VIBRATE = [500, 200, 500, 200, 500, 200, 900]
 
 
-def reminder_payload(title: str, body: str, url: str = "./", alarm: bool = False) -> dict:
-    """The JSON the service worker receives. `alarm` marks a dose reminder that should open the alarm screen."""
+def reminder_payload(title: str, body: str, url: str = "./", alarm: bool = False, kind: str | None = None) -> dict:
+    """The JSON the service worker receives. `alarm` marks a dose reminder that should open the alarm screen.
+    `kind` tells the service worker which shape of notification this is; the morning line ("greeting") is
+    deliberately the plainest one: no tag, no renotify, no requireInteraction, no vibration."""
     payload: dict = {"title": title, "body": body, "url": url}
+    if kind:
+        payload["kind"] = kind
     if alarm:
         payload.update({"alarm": True, "tag": "cbm-alarm", "requireInteraction": True, "vibrate": ALARM_VIBRATE})
     return payload
@@ -39,12 +43,13 @@ def _vapid(s: Settings):
     return Vapid.from_pem(s.vapid_private_key.replace("\\n", "\n").encode())
 
 
-def send_to_patient(conn: sqlite3.Connection, s: Settings, title: str, body: str, url: str = "./", alarm: bool = False) -> int:
+def send_to_patient(conn: sqlite3.Connection, s: Settings, title: str, body: str, url: str = "./", alarm: bool = False,
+                    kind: str | None = None) -> int:
     """Returns number of subscriptions delivered. Never raises. Drops subscriptions the push service says are gone."""
     if not configured(s):
         return 0
     from pywebpush import WebPushException, webpush
-    data = json.dumps(reminder_payload(title, body, url, alarm), ensure_ascii=False)
+    data = json.dumps(reminder_payload(title, body, url, alarm, kind), ensure_ascii=False)
     sent = 0
     for sub in conn.execute("SELECT endpoint,p256dh,auth FROM push_subscriptions").fetchall():
         try:
@@ -68,3 +73,13 @@ def send_to_patient(conn: sqlite3.Connection, s: Settings, title: str, body: str
 def send_dose_alarm(conn: sqlite3.Connection, s: Settings, title: str, body: str) -> int:
     """A dose-time push: same delivery, but the payload opens the dose screen and asks for vibration."""
     return send_to_patient(conn, s, title, body, DOSE_URL, True)
+
+def send_greeting(conn: sqlite3.Connection, s: Settings, line: str) -> int:
+    """The morning line. A notification, nothing more: no alarm flag, no tag, no renotify, no vibration, and an
+    empty body so it cannot look like a message with an answer behind it.
+
+    What each platform does with it (README, "The morning line"): iOS plays the app's own notification sound and
+    mutes it with the silent switch or Focus; there is no vibration API for the web on iOS; `renotify` and
+    `requireInteraction` are ignored there, so this payload does not use them.
+    """
+    return send_to_patient(conn, s, line, "", "./", False, "greeting")

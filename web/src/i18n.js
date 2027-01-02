@@ -45,6 +45,11 @@ export const T = {
   offline: 'مفيش إنترنت — هيتبعت لما النت يرجع',
   alerts: 'التنبيهات', medsAndSchedules: 'الأدوية والمواعيد', doctorSummary: 'ملخص للدكتور', print: 'طباعة',
   approve: 'موافقة', reject: 'رفض', ack: 'تم الاطلاع', addSchedule: 'إضافة ميعاد', stock: 'المخزون', newMed: 'إضافة دواء جديد',
+  // The morning line (docs/DECISIONS.md ADR-009). The line itself is in shared/greetings.json, not here: the
+  // server sends the same words, so the bank has to be readable from both languages.
+  greetTitle: 'رسالة الصبح',
+  greetNote: 'سطر صغير من بنتك كل صبح. مش سؤال، ومش مطلوب منك حاجة.',
+  greetYes: 'عايزاها', greetNo: 'مش عايزاها',
   enablePush: 'تفعيل تذكيرات الدوا', pushOk: 'تم تفعيل التذكيرات', pushFail: 'مش قادر أفعّل التذكيرات على التليفون ده',
   // The alarm. It rings only for a dose that is due and not logged; stopping the sound never records anything.
   alarmTitle: 'ميعاد الدوا', alarmHint: 'خدي الدوا دلوقتي وسجّليه', alarmDismiss: 'اسكت دلوقتي',

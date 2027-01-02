@@ -69,6 +69,8 @@ def apply_event(conn: sqlite3.Connection, settings: Settings, role: str, ev: dic
         result = _apply_medication(conn, settings, role, p)
     elif entity == "schedule":
         result = _apply_schedule(conn, role, p)
+    elif entity == "greeting_pref":
+        result = _apply_greeting_pref(conn, p)
     elif entity == "sos":
         create_alert(conn, settings, "SOS_BUTTON", "CRITICAL", p.get("id"))
     else:
@@ -211,6 +213,19 @@ def _apply_medication(conn, settings, role, p) -> str:
         create_alert(conn, settings, "INTERACTION_WARNING", "WARNING", p["id"])
     if role == "PATIENT":
         create_alert(conn, settings, "OTC_MED_ADDED", "INFO", p["id"])
+    return "applied"
+
+
+def _apply_greeting_pref(conn, p) -> str:
+    """Her switch for the morning line, queued from her phone like every other action (offline-safe, idempotent).
+    The phone also stops on its own at once; this is what stops the server from pushing."""
+    if "enabled" not in p:
+        return "rejected:missing_field:enabled"
+    if not isinstance(p["enabled"], bool):
+        return "rejected:bad_enabled"
+    conn.execute("INSERT INTO kv(k,v) VALUES ('greeting',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+                 ("on" if p["enabled"] else "off",))
+    conn.commit()
     return "applied"
 
 

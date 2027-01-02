@@ -21,6 +21,7 @@ import { cfg, flushOutbox, pullDown } from './sync.js';
 import { rejectedScreen } from './rejected.js';
 import { fetchReadings, readingsTable } from './readings.js';
 import { diagnosticsScreen } from './diagnostics.js';
+import { greetingCard, loadGreetingBank } from './greeting.js';
 
 const root = document.getElementById('app');
 let thresholds;
@@ -143,6 +144,7 @@ async function home() {
 
   show(
     h('div', { className: 'header' }, h('h1', { textContent: greeting(localHour(now), settings.name) }), h('p', { className: 'date', textContent: date })),
+    greetingCard(now),
     rejected.length ? h('button', { className: 'link warn', textContent: T.rejectedNote, onclick: () => rejectedScreen({ show, back: home }) }) : '',
     top,
     notifyCard(slots),
@@ -337,6 +339,7 @@ setInterval(() => {
 }, 60000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
 await loadThresholds();
+await loadGreetingBank();   // the morning line's words; also precached by the service worker, so this works offline
 await detectRole();
 home();
 flushOutbox(); refreshData();
