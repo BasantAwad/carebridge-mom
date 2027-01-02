@@ -33,6 +33,15 @@ class Settings:
     drug_db_cache: str = field(default_factory=lambda: os.getenv("CBM_DRUG_DB_CACHE", ""))  # empty => next to the SQLite file
     drug_db_max_age_days: float = field(default_factory=lambda: float(os.getenv("CBM_DRUG_DB_MAX_AGE_DAYS", "30")))
     scheduler_enabled: bool = field(default_factory=lambda: os.getenv("CBM_SCHEDULER", "1") == "1")
+    # --- the voice assistant (docs/DECISIONS.md ADR-014) ---
+    # Transcription is an optional extra: with the model missing the API says "unavailable" and the app never asks
+    # for the microphone. Model size is a deployment decision; `small` int8 is what a laptop CPU runs comfortably.
+    voice_enabled: bool = field(default_factory=lambda: os.getenv("CBM_VOICE", "1") == "1")
+    asr_model: str = field(default_factory=lambda: os.getenv("CBM_ASR_MODEL", "small"))
+    asr_compute_type: str = field(default_factory=lambda: os.getenv("CBM_ASR_COMPUTE", "int8"))
+    asr_download_root: str = field(default_factory=lambda: os.getenv("CBM_ASR_HOME", ""))
+    voice_max_seconds: float = field(default_factory=lambda: float(os.getenv("CBM_VOICE_MAX_SECONDS", "12")))
+    voice_min_confidence: float = field(default_factory=lambda: float(os.getenv("CBM_VOICE_MIN_CONF", "0.55")))
 
 
 def get_settings() -> Settings:

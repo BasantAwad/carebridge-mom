@@ -19,6 +19,8 @@ from .drugsearch import DrugIndex, Unavailable
 from .db import connect
 from .scheduler import run_forever
 from . import push as webpush_mod
+from . import asr as asr_mod
+from . import voice as voice_mod
 from .services import apply_event, utcnow
 from .summary import build_summary
 from .thresholds import load_thresholds
@@ -143,6 +145,44 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/v1/drugs/alternatives")
     def drug_alternatives(scientific_name: str, exclude: str = "", limit: int = 12, _: str = Depends(auth)):
         return _drug_call(lambda: app.state.drugs.alternatives(scientific_name, exclude, limit))
+
+    # ---- the voice assistant (ADR-014). Audio in, text and a template answer out; nothing is stored. ----
+    app.state.asr = asr_mod.make_engine(settings)   # tests inject a fake engine here
+
+    @app.get("/v1/voice/status")
+    def voice_status(_: str = Depends(auth)):
+        """Asked before the microphone is ever requested, so a phone that cannot use it never prompts for it."""
+        return asr_mod.status(settings, app.state.asr)
+
+    @app.post("/v1/voice/ask")
+    async def voice_ask(request: Request, role: str = Depends(auth), cg: str = ""):
+        """One turn: a short clip (raw audio body) or typed text (JSON), answered from the log.
+
+        The clip is decoded in a temporary file that is deleted in the same call. Nothing here writes to the
+        database and no transcript is logged: the assistant reads back, it never records.
+        """
+        if not settings.voice_enabled:
+            raise HTTPException(503, "voice_unavailable")
+        caregiver = voice_mod.caregiver_word(cg)
+        ctype = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
+        if ctype == "application/json":
+            body = await request.json()
+            text = str((body or {}).get("text") or "")
+            heard, confidence, seconds, engine = text, 1.0, 0.0, "typed"
+        else:
+            data = await request.body()
+            try:
+                tr = asr_mod.transcribe_bytes(settings, app.state.asr, data, ctype)
+            except asr_mod.AsrUnavailable:
+                raise HTTPException(503, "voice_unavailable")
+            except asr_mod.AudioRejected as exc:
+                raise HTTPException(422, f"audio_rejected:{exc}")
+            heard, confidence, seconds, engine = tr.text, tr.confidence, tr.seconds, tr.engine
+        ctx = voice_mod.build_context(conn, now=datetime.now(timezone.utc), caregiver=caregiver,
+                                      tz=settings.timezone)
+        out = voice_mod.ask(heard, ctx, asr_confidence=confidence, min_confidence=settings.voice_min_confidence)
+        return {"ok": True, "heard": heard, "intent": out["intent"], "reply": out["reply"],
+                "confident": out["confident"], "confidence": confidence, "seconds": seconds, "engine": engine}
 
     @app.get("/v1/thresholds")
     def thresholds(_: str = Depends(auth)):

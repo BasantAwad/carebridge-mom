@@ -41,9 +41,18 @@ Boundaries are pinned by `shared/threshold_vectors.json` (run by both backend an
 - Backups: the owner's `data/` folder; encrypt the disk or the backup (open question).
 
 ## 5. Human-in-the-loop
-Nothing in the app currently extracts a value or a medication from an image or from speech: the photo feature stores
-pictures and reads nothing (ADR-011), and the voice tile was removed because the platform's recogniser is the system's,
-not the app's (ADR-012). The rules below apply the day either returns.
+The photo feature stores pictures and reads nothing out of them (ADR-011). The voice assistant (ADR-014) turns a short
+recording into text on the owner's own server, but it only ever chooses one of a closed set of intents and answers from
+templates: it **reads back what is logged and writes nothing**, so a misheard sentence cannot become a dose or a
+reading. Logging stays a tap on a screen.
+
+**5.0 The voice assistant never advises.** It says the next dose time and the last logged reading, and nothing else
+about her health. A question that asks the app to decide something clinical (what to take, how much, whether to stop,
+what a symptom means) is answered by pointing at the doctor or pharmacist, and an urgent-sounding sentence is answered
+by pointing at her daughter and the doctor. No answer may contain a dose, a strength or a unit; `voice.is_safe_answer()`
+enforces it and a test covers every template. A low-confidence recognition produces "I did not hear you", never a
+guess. The rules below still apply the day anything *extracts* a value from an image or from speech and offers it for
+saving.
 Any value or medication extracted by OCR/VLM/voice must be shown to a human next to the source image and confirmed before it is saved. Low confidence (< 0.85) or out-of-range → reject and ask for manual entry.
 
 **5.1 The photo is shown beside the number, always.** Any number the app offers from a photograph is displayed with

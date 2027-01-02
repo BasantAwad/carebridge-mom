@@ -58,6 +58,10 @@ A working, tested baseline of a free, open-source, offline-first Egyptian-Arabic
 | Colour contrast (all theme × accent pairs ≥ 7:1) | ✅ automated (`theme.test.js`) |
 | Emergency tile is a real `tel:` link with a dialable number; no number → Settings, never a dead link (ADR-010) | ✅ automated (`phone.test.js`) + desktop-Chrome check of the rendered anchor |
 | The `tel:` dialer on a real iPhone, Safari and installed | ❌ not tested (device) |
+| Voice: intent routing, no-advice invariant, confidence gates, context read from the log, clip deleted, nothing written, 503/422 paths | ✅ automated (`tests/test_voice.py`, 52 tests) |
+| Voice: phone side — container choice, consent, the four unavailable states, posting the clip, typed fallback, recorder releases the mic | ✅ automated (`web/tests/voice.test.js`, 14 tests) |
+| Voice: transcription quality on her voice, and speed/RAM on the real host | ❌ not measured — no eval set, no host access |
+| Voice: the record button and the microphone prompt in the **installed** iOS app | ❌ not tested (device) |
 | Camera opens directly and the photo is stored with the record, offline, and never enters the outbox (ADR-011) | ✅ desktop Chrome (set_input_files → shrink → IndexedDB → thumbnail → viewer → retake/remove); ⬜ real iPhone camera |
 | Photos survive storage pressure / a reinstall | ❌ not tested |
 | 64 px targets, screen reader, real-device text-size check | ❌ not measured (CSS sets 64 px minimums; verify on phones) |

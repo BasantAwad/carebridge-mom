@@ -1,0 +1,6 @@
+# The voice assistant's optional extra (docs/DECISIONS.md ADR-014). Install on the server that runs the API:
+#   pip install -r backend/requirements-voice.txt
+# faster-whisper is MIT; it brings CTranslate2 (inference), av (decoding the phone's mp4/webm clip) and Silero VAD
+# (speech/silence, MIT) as its own dependencies. CPU only, no GPU needed.
+-r requirements.txt
+faster-whisper>=1.0

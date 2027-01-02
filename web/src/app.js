@@ -24,6 +24,8 @@ import { diagnosticsScreen } from './diagnostics.js';
 import { greetingCard, loadGreetingBank } from './greeting.js';
 import { defaultPhone, displayPhone, loadCaregiverPhone, loadConfigPhone, resetCaregiverPhone, saveCaregiverPhone, telHref } from './caregiver-phone.js';
 import { deletePhoto, getPhoto, photoField, photoMap, photoThumb, photoViewer, savePhoto } from './photo.js';
+import { askWithClip, askWithText, canRecord, clipTooShort, consentGiven, errorKind, giveConsent, markMicNote,
+  micNoteNeeded, recordClip, voiceErrorText, voiceState, voiceStatus } from './voice.js';
 
 const root = document.getElementById('app');
 let thresholds;
@@ -196,6 +198,7 @@ async function home() {
       tile('pill', T.dueNow, dueScreen, 'primary wide'),
       tile('plus', T.addMed, () => addMedScreen()),
       tile('pulse', T.logReading, readingScreen),
+      voiceTile(),
       callTile(),
       sosTile()),
     h('div', { className: 'row' },
@@ -355,6 +358,93 @@ async function addMedScreen() {
     flushOutbox(); toast(photoSaved ? T.medAdded : T.photoNotSaved, photoSaved ? 2600 : 6000); home();
   };
   show(h('h1', { textContent: T.addMed }), name, sugg, srv, strength, how, photo.el, btn(T.save, save, 'green'), btn(T.back, home));
+}
+
+
+/** The tile reads like the emergency one: icon, then two lines. A half-width tile here left an empty cell in the
+ *  grid, and this is the action she asked for, so it gets a row of its own. */
+function voiceTile() {
+  return h('button', { className: 'tile wide', onclick: voiceScreen },
+    icon('mic', 40),
+    h('span', { className: 'tile-text' },
+      h('span', { className: 'tile-label', textContent: T.voice }),
+      h('span', { className: 'tile-sub', textContent: T.voiceTileSub })));
+}
+
+/** The voice assistant (docs/DECISIONS.md ADR-014).
+ *
+ * Order matters and is the whole safety story: ask the server whether it can hear at all, say in one line where the
+ * recording goes, then record at most 8 s, then show what was heard next to the answer, then read the answer out.
+ * It never writes anything: the assistant reads back what is logged, and anything clinical goes to the doctor line.
+ * Four ways it can be unavailable are each said plainly instead of becoming a dead button: no model on the server,
+ * no recorder in this browser, no network, and no consent yet. */
+async function voiceScreen() {
+  const head = h('h1', { textContent: T.voice });
+  const status = await voiceStatus();
+  const st = voiceState({ status, online: navigator.onLine, consent: consentGiven(), canRecord: canRecord() });
+
+  if (st === 'ask') {
+    return show(head, h('div', { className: 'card ask' },
+      h('p', { textContent: T.voiceWhatLeaves }),
+      h('p', { className: 'small-note', textContent: T.voiceNoAdviceNote }),
+      btn(T.voiceConsentYes, () => { giveConsent(); voiceScreen(); }, 'green'),
+      btn(T.voiceConsentNo, home, 'ghost')), btn(T.back, home));
+  }
+  if (st !== 'ready') {
+    const kind = st === 'offline' ? 'offline' : st === 'off' ? 'off' : 'unsupported';
+    return show(head, h('div', { className: 'card' },
+      h('p', { textContent: voiceErrorText(kind, T) }),
+      h('p', { className: 'small-note', textContent: T.voiceNoAdviceNote })), btn(T.back, home));
+  }
+
+  const msg = h('p', { className: 'msg' });
+  const heard = h('p', { className: 'voice-heard' });
+  const note = h('p', { className: 'small-note' });
+  const answer = h('div', { className: 'card voice-answer', hidden: true });
+  const label = h('span', { textContent: T.voiceStart });
+  let busy = false, stopFn = null;
+
+  const render = out => {
+    heard.textContent = `${T.voiceYouSaid}: ${out.heard || '—'}`;
+    answer.replaceChildren(
+      h('h2', { textContent: T.voiceAnswer }),
+      h('p', { className: 'voice-reply', textContent: out.reply }),
+      btn(T.voiceAgain, () => speak(out.reply), 'ghost small'));
+    answer.hidden = false;
+    speak(out.reply);   // the device's own voice; the button is the path that always works, because it is a fresh tap
+  };
+
+  const talk = h('button', { className: 'voice-record', onclick: async () => {
+    if (busy) { stopFn?.(); return; }          // the same button stops it: one target, no second thing to find
+    busy = true; talk.classList.add('recording'); label.textContent = T.voiceListening;
+    if (micNoteNeeded()) { note.textContent = T.voiceMicNote; markMicNote(); }   // the prompt returns every launch
+    try {
+      const { blob, ms } = await recordClip({ onStop: s => { stopFn = s; } });
+      busy = false; stopFn = null; talk.classList.remove('recording'); label.textContent = T.voiceStart;
+      if (clipTooShort(ms)) { msg.textContent = T.voiceShort; return; }
+      label.textContent = T.voiceThinking;
+      const out = await askWithClip(blob);
+      label.textContent = T.voiceStart;
+      render(out);
+    } catch (err) {
+      busy = false; stopFn = null; talk.classList.remove('recording'); label.textContent = T.voiceStart;
+      msg.textContent = voiceErrorText(err?.kind || errorKind(err), T);
+    }
+  } }, icon('mic', 48), label);
+
+  const typed = h('input', { placeholder: T.voiceType, autocomplete: 'off' });
+  const send = btn(T.voiceSend, async () => {
+    const text = typed.value.trim();
+    if (!text) return;
+    try { render(await askWithText(text)); typed.value = ''; }
+    catch (err) { msg.textContent = voiceErrorText(err?.kind || errorKind(err), T); }
+  }, 'ghost');
+
+  show(head,
+    h('div', { className: 'card' }, h('p', { textContent: T.voiceIntro }), h('p', { className: 'small-note', textContent: T.voiceWhatLeaves })),
+    talk, note, msg, heard, answer,
+    h('label', {}, typed), send,
+    btn(T.back, home));
 }
 
 function setupScreen() {

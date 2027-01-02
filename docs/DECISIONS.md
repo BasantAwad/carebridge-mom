@@ -184,3 +184,108 @@ read, what it may do with what it reads, and what has been measured.
 - **The box is a different problem.** Reading a name and a strength off packaging needs real text recognition, which is
   a model and a download. That is not decided here; it will need its own ADR and its own measured numbers, and if it
   needs the owner's server the photo must be an explicit choice she makes per photo.
+
+## ADR-014 — The voice assistant: the phone records, the family's own server listens, templates answer
+
+The owner asked for it on 2027-01-02 in her own words: "Voice assistant if u could build it please do", and "Find open
+sources that can help". It is for her mother: elderly, Egyptian Arabic first, iPhone 11 on iOS 27.3.1, using the app as
+a Home Screen web app. This ADR records what the platform actually allows (checked that day), why the design is
+server-side, what the model is and what it costs, and what the assistant is forbidden to say.
+
+### What the platform actually does (verified 2027-01-02, sources at the end)
+| Question | Answer | Source |
+|---|---|---|
+| Can a page call `getUserMedia` on iOS? | Yes, from iOS 13; Safari 27.3 supported | caniuse `stream`; firt.dev iOS PWA compatibility |
+| Can a page record with `MediaRecorder`? | Yes, from iOS 14.5; Safari 27.3 supported. iOS records `audio/mp4`, not webm | caniuse `mediarecorder`; `voiceMime()` picks mp4 first |
+| Does the microphone permission persist in a Home Screen web app? | **No.** It is granted for the current launch only; the prompt returns on every cold launch, Settings shows only Notifications for the web app, and there is no per-app camera/microphone toggle. Reproduced on iOS 27.0.1 in the comments | WebKit bug 327237 (reported 2026-10-12) |
+| Anything else that bites? | After an in-app link sheet (`target=_blank`) is opened and dismissed, `getUserMedia` can reject instantly with `NotAllowedError` until the app is force-quit | WebKit bug 332895 (iOS 27.2.1) |
+| Is `webkitSpeechRecognition` exposed? | Safari on iOS 14.5–27.3: partial, prefixed. Siri or Dictation must be enabled. The documented exclusion is **SafariViewController**, not Home Screen web apps | caniuse note 4 on `speech-recognition`; WebKit bug 225298 (RESOLVED LATER, "speech recognition service is not available" when Siri/Dictation is off) |
+| Does it work inside a Home Screen web app specifically? | **Not established by any source I could read, either way.** firt.dev lists Web Speech Recognition from 14.5 without distinguishing standalone. This is a device test, in `OPEN_QUESTIONS.md` | — |
+
+**Correction to ADR-012.** ADR-012 said Apple's recogniser is "not available in web apps added to the Home Screen" and
+cited caniuse. The caniuse note actually says *SafariViewController*. The conclusion ADR-012 reached was still the
+right one for this app, but one of its reasons was misread, and the misreading is corrected here rather than quietly
+kept: the deciding reason is whose recogniser it is, not whether the API is exposed.
+
+### Decision
+The phone records at most 8 s and posts the clip to the family's own server; the server transcribes it, routes it into
+a closed set of intents, and answers from what is already logged; the phone reads the answer out with the device's own
+voice. Why not Apple's recogniser, even if it turns out to work in the installed app:
+
+1. **Whose voice it is.** Recognition would be Siri's or Dictation's. Whether a sentence is transcribed on-device or in
+   Apple's cloud is not something the page can choose, verify or promise, and the promise this app makes is that health
+   data stays on the family phones and the owner's server (`SAFETY.md` §4). An elderly woman's voice in her home is the
+   most sensitive audio this app would ever hold.
+2. **It cannot be measured.** P3-0 requires a pass bar and an eval set before a model ships. A recogniser we do not run
+   cannot be scored, cannot be pinned to a version, and can change under us with an OS update.
+3. **No confidence, no dialect control, silent hangs.** `webkitSpeechRecognition` gives no usable confidence, no way to
+   bias towards Egyptian Arabic, and there are reports of it producing no `onresult`, no `onerror` and no `onend`
+   (bug 321436) — a dead button she cannot tell from a slow one.
+
+### What is built
+- **Phone** (`web/src/voice.js`, tile on the home screen): consent card in Arabic that says in one line where the
+  recording goes; a note, once per launch, that iOS will ask for the microphone and that this is normal; one big
+  record button that stops itself at 8 s (the same button stops it early); the transcript shown beside the answer so a
+  mishearing is visible, not hidden; the answer spoken by `speechSynthesis` and re-readable with a button. A typed
+  box does the same turn for a refused microphone. Nothing is stored on the phone and nothing is added to the service
+  worker cache.
+- **Server** (`backend/app/voice.py`, `backend/app/asr.py`, `POST /v1/voice/ask`, `GET /v1/voice/status`):
+  faster-whisper on CTranslate2, `int8`, CPU, with `vad_filter` (Silero VAD, MIT) so silence and room noise never
+  reach the decoder. The clip is written to a temporary file and deleted in the same request. No transcript is logged
+  and nothing is written to the database.
+- **Honest unavailability, four ways.** `GET /v1/voice/status` is asked before the microphone is ever requested. If the
+  model is not installed, the feature is switched off (`CBM_VOICE=0`), the browser has no recorder, or there is no
+  network, the screen says so in one line and the tile never prompts. This is the OPEN_QUESTIONS rule "the microphone
+  must never be requested by a page that cannot use it", now enforced in code and tested.
+- **Intents** (closed set, `voice.INTENTS`): next dose, today's doses, last reading, help, who, greeting, thanks,
+  repeat, stop, medical question, urgent, unknown. Anything else gets «مش فاهمة قوي» with two example questions.
+
+### Safety, restated for the voice path
+- **It reads back; it never writes.** A spoken sentence cannot log a dose or a reading. Logging stays a tap on a
+  screen, which is the human-in-the-loop rule in `SAFETY.md` §5 and the reason a misrecognition cannot become a record.
+- **No advice, structurally.** Any sentence that asks the app to decide something clinical ("ينفع اخد", "كام حبة",
+  "اوقف الدوا", a symptom, "اعمل ايه") is routed to `MEDICAL_QUESTION` and answered with: ask the doctor or pharmacist,
+  and call her daughter if she feels unwell. An urgent sentence ("وقعت", "مش قادره اتكلم") is never answered with a
+  dose time. `voice.is_safe_answer()` plus a test over every template enforces that no answer can contain a dose word,
+  a strength or a unit.
+- **Two confidence gates.** The recogniser's own confidence (mean `exp(avg_logprob)`, weighted by segment length) and
+  the router's rule confidence. Below `CBM_VOICE_MIN_CONF` (default 0.55) or a weak rule match she gets the warm
+  "I did not hear you" line, never a guess about the wrong dose.
+- **No PHI leaves the family.** The clip goes to the owner's server over the same token-authenticated channel as
+  everything else, and nowhere else. No analytics, no third party, no push payload ever carries it.
+
+### Model and cost
+- **Default engine:** `faster-whisper` (MIT) with `small` at `int8` (`CBM_ASR_MODEL`, `CBM_ASR_COMPUTE`). It is an
+  **optional** dependency (`backend/requirements-voice.txt`), so the base image is unchanged and the feature is off
+  until the owner installs it. Model weights are downloaded once on first use and cached.
+- **Where it runs:** the backend is the owner's own PC/laptop through `docker-compose` (`DEPLOY_FREE.md` §2), CPU only,
+  no GPU anywhere in this deployment. `small` int8 is a few hundred MB in RAM; `base` is the next step down and
+  `medium`/`large-v3` need a machine this project does not have. **Not measured here:** how long an 8 s clip takes on
+  the actual host. That is a one-line timing test on the day it is installed (`OPEN_QUESTIONS.md`).
+- **Better Egyptian Arabic exists, and it is not free-as-in-OSI.** `ehabnegm/Midad` (CC-BY-4.0, 116M params, 73 MB
+  4-bit ONNX, about 68× real time on 8 CPU threads) reports 11.6% / 18.6% / 23.0% WER on clean Egyptian speech, the
+  Egyptian dev set and the Egyptian test set, against Whisper-large-v3's 16.9% / 21.9% / 24.8% on the same sets. It
+  beats a model 13× its size on exactly her dialect and runs on a laptop CPU. `AGENTS.md` §2 requires OSI-approved
+  licences for dependencies and CC-BY-4.0 is not one, so it is **not** the default and not shipped: it needs the
+  owner's explicit decision (`OPEN_QUESTIONS.md`). The integration point is one class in `asr.py` behind the same
+  `transcribe()` contract.
+- **Text to speech stays on the phone.** `speechSynthesis` is already the app's read-aloud path, nothing leaves the
+  phone, and iOS ships an Arabic voice. Piper (MIT, `ar_JO-kareem`, Jordanian MSA) is the server-side alternative if
+  her phone turns out to have no Arabic voice; it is not built, because it adds a dependency and sends audio back over
+  the network for no gain she can hear.
+
+### Consequences
+- The base Docker image and the free-tier constraint are untouched; enabling voice is one extra `pip install` and one
+  model download, documented in `DEPLOY_FREE.md`.
+- No existing screen changes. The home screen gains one tile; every new string is in `i18n.js`.
+- The assistant answers about doses and readings, not about symptoms, and it says so when it cannot help. That is a
+  smaller feature than a general assistant and a much safer one.
+
+### Sources checked 2027-01-02
+caniuse.com/mediarecorder and caniuse.com/stream (Safari/iOS 27.3 rows) · caniuse `speech-recognition` feature JSON,
+note 4 (prefixed `webkitSpeechRecognition` from 14.1, Siri required, not available in SafariViewController) ·
+bugs.webkit.org 327237, 332895, 225298, 321436 · firt.dev/notes/pwa-ios (Camera/Microphone 13.0, Media Recorder 14.5,
+Web Speech Recognition 14.5) · huggingface.co/ehabnegm/Midad (model card: WER table, ONNX sizes, CPU speed,
+CC-BY-4.0) · huggingface.co/NAMAA-Space/EgypTalk-ASR-v2 (NeMo, 200 h Egyptian, CC-BY-4.0) ·
+github.com/snakers4/silero-vad (MIT) · huggingface.co/rhasspy/piper-voices `ar/` (MIT) ·
+arXiv 2306.02902 (Whisper on Arabic dialects) · doi 10.3390/fi18110611 (compressed Egyptian RNN-T/CTC for a Raspberry Pi).

@@ -94,4 +94,21 @@ export const T = {
   // the same failure when there is no number to call: never tell her to dial a number the app does not have
   sosFailedNoNumber: 'التنبيه ما اتوصلش — جرّبي تاني، أو اطلبي من حد جنبك يساعدك', previewText: 'ده شكل الكلام بالحجم ده',
   setup: 'الإعدادات', serverUrl: 'عنوان السيرفر', token: 'رمز الدخول',
+  // The voice assistant (docs/DECISIONS.md ADR-014). It hears, it reads back what is logged, and it never advises.
+  // The recording leaves the phone and goes to the family's own server, and the screen says so before the first tap.
+  voice: 'اسأل بصوتك', voiceTileSub: 'الدوا الجاي، آخر قياس',
+  voiceIntro: 'تقدري تقولي: «الدوا الجاي امتى؟» أو «آخر قياس كام؟»',
+  voiceWhatLeaves: 'بنسجل ٨ ثواني بس. التسجيل بيروح لسيرفر البيت بتاعنا عشان يتحوّل لكلام، وبيتمسح بعدها على طول. مش بيروح لأي حد تاني ومش بيتخزن.',
+  voiceConsentYes: 'موافقة، يلا نتكلم', voiceConsentNo: 'مش دلوقتي',
+  voiceStart: 'اتكلمي', voiceStop: 'خلاص كفاية', voiceListening: 'بسمعك…', voiceThinking: 'لحظة واحدة…',
+  voiceYouSaid: 'اللي سمعته', voiceAnswer: 'الرد', voiceAgain: 'اسمعي الرد تاني', voiceAskAgain: 'اسألي تاني',
+  voiceMicNote: 'التليفون هيسألك تسمحي بالميكروفون. السؤال ده بييجي كل مرة تفتحي التطبيق، وده طبيعي.',
+  voiceNoMic: 'مش قادرة أفتح الميكروفون. اقفلي التطبيق وافتحيه تاني وجرّبي، أو اكتبي سؤالك تحت.',
+  voiceUnsupported: 'التليفون ده مش بيسجل صوت من المتصفح.',
+  voiceOffServer: 'المساعد الصوتي مش متفعّل على السيرفر دلوقتي. باقي التطبيق شغال عادي.',
+  voiceOffline: 'المساعد الصوتي محتاج نت. باقي التطبيق شغال من غيره عادي.',
+  voiceShort: 'ما سمعتش كلام. جرّبي تاني وقولي جملة قصيرة.',
+  voiceFailed: 'مش قادرة أوصل للسيرفر. جرّبي تاني بعد شوية.',
+  voiceType: 'أو اكتبي سؤالك هنا', voiceSend: 'ابعت',
+  voiceNoAdviceNote: 'المساعد مبيقولش نصايح طبية ولا جرعات. لو سألتيه عن دوا، هيقولك تسألي الدكتور.',
 };

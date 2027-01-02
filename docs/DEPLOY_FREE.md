@@ -25,6 +25,18 @@ docker compose up -d --build   # UNTESTED in scaffold — report problems in OPE
 No Docker? Run directly: `cd backend && pip install -r requirements.txt && CBM_PATIENT_TOKEN=... CBM_CAREGIVER_TOKEN=... uvicorn app.main:app_factory --factory --port 8000`.
 Keep the machine always on and set to auto-start the service after power cuts.
 
+### Enable the voice assistant (optional, ADR-014)
+The assistant is off until the speech model is installed on the machine that runs the API; until then the app says so
+and never asks for the microphone.
+```bash
+pip install -r backend/requirements-voice.txt      # faster-whisper (MIT) + CTranslate2 + av + Silero VAD
+CBM_VOICE=1 CBM_ASR_MODEL=small CBM_ASR_COMPUTE=int8  # in .env, then restart
+```
+With Docker: `docker compose build --build-arg CBM_VOICE_DEPS=1 api && docker compose up -d api`.
+The first request downloads the weights once (a few hundred MB for `small`) and caches them; after that it works with
+no internet. `GET /v1/voice/status` tells you whether the server can hear. Time one 8 s clip on the host and drop to
+`base` if it is slow. Nothing but the clip goes to the server, and it is deleted in the same request.
+
 ### Enable reminders to mom (Web Push, free)
 `python3 tools/gen_vapid.py` → paste the three `CBM_VAPID_*` lines into `.env`, restart. On mom's phone: Settings in the app → **تفعيل تذكيرات الدوا** (iPhone: only works from the Home-Screen app). Backups: `python3 tools/backup.py data/carebridge.sqlite3 backups/` nightly via cron.
 

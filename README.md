@@ -50,7 +50,7 @@ What the app does about that gap: the server marks an unlogged dose `MISSED` and
 always on the home screen, and the alarm rings when she reopens the app if the dose is still inside the 30-minute ring
 window. Older doses show as overdue rather than ringing.
 
-## The red button, the camera, and the voice tile that is not there
+## The red button, the camera, and the voice assistant
 
 **The call.** `tel:` from an `<a href>`, not a button that runs JavaScript: iOS opens the Phone app from the link
 itself, in Safari and in the installed Home Screen app. iOS asks its own "call this number?" first, which is the
@@ -68,14 +68,29 @@ IndexedDB under the reading or the medication it belongs to. **Nothing leaves th
 outbox, not in a push, not on the server, and the doctor summary cannot show it, so show the phone at the appointment.
 The app never reads a number or a drug name out of a picture: the value is always the one she typed.
 
-**The voice tile is gone.** The home screen used to show «اسأل المساعد الصوتي» with «قريبًا» on it. It was removed
-rather than shipped as a button that does nothing, because on her iPhone there is no honest way to do it: Apple's own
-tracker still lists speech recognition as unavailable in web apps added to the Home Screen (WebKit bug 225298,
-resolved LATER), Safari needs Siri or Dictation enabled for the API to exist at all, an installed app asks for the
-microphone again on every cold launch, and where it does start it can hang with no result and no error (bug 321436).
-Recognition would also be the system's, not the app's: the app cannot promise an elderly woman's voice stays on the
-phone, and that promise is the whole point. The compliant path is the Phase 3 self-hosted transcription on the
-owner's PC, which needs a labelled Egyptian-Arabic eval set that does not exist yet. See `docs/DECISIONS.md` ADR-012.
+**The voice assistant.** «اسأل بصوتك» on the home screen: she taps once, says a sentence, and hears the answer. It
+answers three things, from what is already logged: when the next dose is, how many doses are left today, and what the
+last reading was. It never gives advice, never suggests a dose, and never records anything: a question about what to
+take is answered with "ask the doctor", and an urgent sentence with "call your daughter or the doctor".
+
+- **Where the recording goes.** The phone records at most 8 seconds and sends the clip to the family's own server, which
+  turns it into text and throws the clip away in the same request. Nothing is stored on the phone, nothing goes to
+  Apple, Google or any other third party, and the screen says all of this in one Arabic line before the first tap.
+- **It needs the server switched on.** Transcription is an optional extra on the backend (a few hundred MB of model).
+  If it is not installed, or the phone is offline, the tile says so and never asks for the microphone — the app tells
+  her "the assistant is not switched on" instead of opening a microphone that cannot be used.
+- **If it does not understand her, it says so.** Two confidence gates, one from the recogniser and one from the intent
+  router; below either, she gets «مش سامعتك كويس» and an offer to try again, never a guess about the wrong dose. The
+  transcript is shown next to the answer, so a mishearing is visible instead of silent.
+- **Why not Apple's own speech recognition.** It would be Siri's recogniser, and whether a sentence is transcribed on
+  the phone or in Apple's cloud is not something the app can control or promise. This app's promise is that health data
+  stays on the family phones and their own server. See `docs/DECISIONS.md` ADR-014, which also corrects a platform
+  claim made in ADR-012.
+
+**A note on the microphone prompt.** On iOS a Home Screen web app asks for the microphone again on every launch, and
+there is no per-app setting to keep it (WebKit bug 327237). The app explains that in one line the first time she
+records in a session, so the prompt does not look like a fault. If the prompt is refused, the screen tells her to
+close and reopen the app, and a typed box does the same job without the microphone.
 
 ## The morning line
 
@@ -134,9 +149,9 @@ Open `http://localhost:5173`, then Settings, point the server at `http://localho
 
 ## Status
 
-Working and tested: the Arabic RTL PWA, medication scheduling with the double-dose guard, the dose alarm (local siren while open, Web Push while closed), the morning line, BP and glucose entry, the one-tap call and the separate SOS, a photo on a reading or a medication (kept on the phone), offline outbox sync, the FastAPI backend with server-side severity and missed-dose detection, caregiver screens, Web Push, refill and stale-phone alerts, the printable summary, and backups. 215 tests (97 backend, 118 web), plus a real-Chrome end-to-end smoke test. CI and the Pages deploy are green.
+Working and tested: the Arabic RTL PWA, medication scheduling with the double-dose guard, the dose alarm (local siren while open, Web Push while closed), the morning line, BP and glucose entry, the one-tap call and the separate SOS, a photo on a reading or a medication (kept on the phone), the voice assistant (record on the phone, transcribe on the family's server, answers from the log only), offline outbox sync, the FastAPI backend with server-side severity and missed-dose detection, caregiver screens, Web Push, refill and stale-phone alerts, the printable summary, and backups. 319 tests (149 backend, 170 web), plus a real-Chrome end-to-end smoke test.
 
-Not done: the drug catalog and interaction rules, voice input (removed on purpose, ADR-012), OCR, and testing on a real iPhone and a real Samsung. The alarm and the morning line are verified in code and in tests, **not yet on her actual phones**: see `docs/OPEN_QUESTIONS.md`. `docs/ROADMAP.md` has the order.
+Not done: the drug catalog and interaction rules, OCR, and testing on a real iPhone and a real Samsung. The voice assistant is built and tested but needs its speech model installed on the server (it says so until then) and has never heard her voice: its accuracy on this deployment is Whisper's published Arabic figures, not a measurement of ours, because the labelled Egyptian-Arabic eval set still does not exist. The alarm, the morning line and the assistant are verified in code and in tests, **not yet on her actual phones**: see `docs/OPEN_QUESTIONS.md`. `docs/ROADMAP.md` has the order.
 
 ## Docs, in reading order
 

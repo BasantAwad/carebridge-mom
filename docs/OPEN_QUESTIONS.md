@@ -20,9 +20,27 @@
 - [ ] Does the SOS tile still reach the server with no connection problems, and does the toast say the honest thing when it cannot?
 - [ ] Does «صوّر» open the camera **directly** from the installed app (not the Photo Library menu), and does «من الصور» show Photo Library / Take Photo / Choose File?
 - [ ] Do the photos survive a week of not opening the app (an installed Home Screen app is exempt from Safari's 7-day storage cap, but confirm), and does "Clear website data" wipe them as expected?
-- [ ] Voice: nothing to test — the tile is gone. If it ever comes back it comes back through the owner's server (ADR-012), and the microphone must never be requested by a page that cannot use it.
+- [ ] Voice (ADR-014), on her **installed** app: does the record button produce a clip at all, and does iOS show the
+      microphone prompt every launch as WebKit 327237 says? Does the answer come out loud (`speechSynthesis` with an
+      Arabic voice), or does it need the «اسمعي الرد تاني» button each time? Is 8 s enough for how she speaks?
+- [ ] Voice: does she agree to the recording going to the family's server, in those words? The consent card is the
+      place she says yes, and it can be withdrawn by clearing the app's storage.
+- [ ] Voice: if Apple's `webkitSpeechRecognition` does turn out to work in her installed app, is the owner willing to
+      trade "the audio goes to Apple" for a slightly faster answer? ADR-014 chose the server; this is her call to
+      revisit, not the agent's.
+
+## For the owner — voice (ADR-014)
+- [ ] **Which engine?** `faster-whisper small` (MIT, shipped default) or `ehabnegm/Midad` (CC-BY-4.0 — better on
+      Egyptian Arabic, 73 MB, faster, but not an OSI licence, so `AGENTS.md` §2 forbids it as a default). One line in
+      an ADR if she says yes to Midad.
+- [ ] **How fast is it on the actual machine?** Time one 8 s clip on the host that runs `docker compose`. If it is
+      slower than ~3 s, drop `CBM_ASR_MODEL` to `base`; if the host has ≥8 GB free, `medium` is the next step up.
 
 ## Technical `TODO(verify)`
+- [ ] Voice: measure transcription time and peak RAM on the real host for `small` int8 (and `base`), and record both
+      numbers in ADR-014.
+- [ ] Voice: the Egyptian eval set P3-0 asks for (≥30 clips of her own speech with ground truth) still does not exist.
+      Until it does, the accuracy claim for this deployment is Whisper's published Arabic WER, not ours.
 - [ ] Current ntfy self-hosting + iOS push (upstream) setup, from ntfy docs.
 - [ ] Current free-tier terms of any tunnel service chosen.
 - [ ] Web Push: generate keys with `tools/gen_vapid.py`, then confirm a reminder arrives on mom's installed PWA (iPhone ≥ 16.4 / Android) and that the device tolerates being asleep.

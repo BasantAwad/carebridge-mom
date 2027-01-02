@@ -169,3 +169,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .confirm-check { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin: 12px 0; }
 .confirm-values { font-size: 2rem; font-weight: 700; margin: 0; letter-spacing: 0.02em; }
 .confirm-check .thumb img { width: 128px; height: 96px; }
+
+/* The voice assistant (ADR-014): one big target, a state you can see from across the room. */
+.voice-record { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:var(--s2);
+  width:100%; min-height:184px; padding:var(--s5); border-radius:var(--r); border:3px solid var(--accent);
+  background:var(--card); color:var(--accent); font-size:1.2em; font-weight:800; cursor:pointer; }
+.voice-record.recording { border-color:var(--danger); color:var(--danger); }
+.voice-heard { font-size:.9em; color:var(--muted); }
+.voice-reply { font-size:1.15em; font-weight:700; line-height:1.5; }

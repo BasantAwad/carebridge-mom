@@ -26,7 +26,7 @@ Status legend: ✅ done in scaffold · ⬜ todo
 - ✅ **P1-11 Morning line** — one warm Egyptian-Arabic sentence a day from her daughter: 12:00 local (her family's choice), stepped clear of every dose reminder, 12-line shuffled bank that never repeats twice in a row, the same words on the server and on the phone (`shared/greetings.json` + `shared/greeting_vectors.json`), and off for good from المظهر → «رسالة الصبح» (ADR-009) · ⬜ **not yet seen on her iPhone** (sound, silent switch, notification grouping)
 - ✅ **P1-12 The red button dials** — the emergency tile is a `<a href="tel:">` to the caregiver number, never committed: typed once in الإعدادات on her phone, or written in at deploy time from an optional `CAREGIVER_PHONE` secret; a red warning card and a tile that opens Settings when no number is set; SOS is its own tile (ADR-010) · ⬜ **not yet verified on her iPhone**: does the installed Home Screen app open the dialer
 - ✅ **P1-13 A photo on a reading or a medication** — `capture="environment"` opens the camera directly, the picture is downscaled, stored on the phone with the record, thumbnail → big, retake, remove; no OCR (ADR-011) · ⬜ not verified on her iPhone (camera in the installed app, photo storage surviving)
-- ✅ **P1-14 The voice tile removed** — Apple still does not offer Web Speech in Home Screen web apps, and the recogniser is the system's, so the privacy promise decides it (ADR-012) · the compliant path is the Phase 3 item below
+- ✅ **P1-14 The voice tile removed** — the recogniser available to a page is the system's, and the privacy promise decides it (ADR-012; the platform claim in that ADR is corrected in ADR-014) · superseded by **P3-2**, which brings it back through the owner's server
 - ✅ **Extras added**: stale-phone alert (dead-man's switch), read-aloud via device TTS (`speechSynthesis`), tap chime + vibration, printable doctor summary, `/v1/summary` with 14-vs-14 trajectory (heuristic)
 
 ## Phase 2 — Safety depth
@@ -55,7 +55,17 @@ Status legend: ✅ done in scaffold · ⬜ todo
   meter's own glyphs. ADR-013.
 - ⬜ Medication box reader (name + strength) — needs real text recognition; own ADR, own measured numbers, and an
   explicit per-photo choice if it has to leave the phone.
-- ⬜ Voice: faster-whisper STT → intent router (regex first) → **template** answers from DB; Piper TTS. This is the only privacy-compliant way back to a voice assistant on her phone (ADR-012): the audio would go to the owner's own server, not to Apple, and the consent text has to say so before it ships
+- ✅ **P3-2 Voice assistant** (2027-01-02, ADR-014) — the phone records at most 8 s (`web/src/voice.js`), the owner's
+  server transcribes it (faster-whisper int8 on CPU + Silero VAD, `backend/app/asr.py`) and answers from what is
+  already logged through a closed-set intent router and fixed Arabic templates (`backend/app/voice.py`), and the
+  device's own voice reads the answer out. It reads back and never writes; clinical questions go to the doctor line;
+  two confidence gates turn an unsure hearing into "I did not hear you". The consent line says where the recording
+  goes before the first tap, and `GET /v1/voice/status` keeps the microphone prompt away from a page that cannot use
+  it. Tests: 52 backend, 14 web. ⬜ **not verified on her iPhone 11**: whether the recorder and the microphone prompt
+  behave in the installed app (OPEN_QUESTIONS) · ⬜ **not measured**: how long a clip takes on the actual host ·
+  ⬜ **owner decision**: the Egyptian-specific model (`ehabnegm/Midad`, CC-BY-4.0, 11.6% WER on clean Egyptian speech
+  against Whisper-large-v3's 16.9%) is not OSI-licensed and is therefore not the default; the integration point is one
+  class in `asr.py`. Piper TTS is documented as the alternative to the phone's own voice and not built.
 - ⬜ LLM only for intent classification into a closed set of tools; response text from templates
 
 ## Phase 4 — Only if PWA limits hurt
