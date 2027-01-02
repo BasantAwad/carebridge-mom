@@ -624,7 +624,7 @@ export const LEARNED_FLOOR = 0.85;
 const CELL_W_OF_PITCH = 0.62;
 
 /** Every smooth panel in the photo, best first: the display is one of them and the rest cost only a scan each. */
-export function panels(gray, w, h, max = 3) {
+export function panels(gray, w, h, max = 3, sat = null) {
   const bs = Math.max(6, Math.round(Math.min(w, h) / 48));
   const gw = Math.floor(w / bs), gh = Math.floor(h / bs);
   if (gw < 4 || gh < 4) return [];
@@ -689,7 +689,21 @@ export function panels(gray, w, h, max = 3) {
     };
     if (box.x1 - box.x0 < 8 || box.y1 - box.y0 < 8) continue;
     const edge = perimeterEdge(box);
-    out.push({ ...box, edge, score: fill * Math.sqrt((box.x1 - box.x0) * (box.y1 - box.y0)) * Math.min(4, 0.6 + edge) });
+    let colour = 1;
+    if (sat) {
+      // A backlit LCD is the most saturated thing in its frame - 0.86 to 1.00 against 0.36 to 0.60 outside it, measured
+      // on this family's photographs. A reflective grey-green monitor is the *least* saturated thing instead (0.25
+      // against 0.42), so what is rewarded is the difference from the surroundings in either direction, not saturation
+      // itself: a score that simply liked saturation would lose the one meter the reader reads best.
+      let inside = 0, n = 0;
+      for (let y = box.y0 + 4; y < box.y1 - 4; y += 4) for (let x = box.x0 + 4; x < box.x1 - 4; x += 4) { inside += sat[y * w + x]; n++; }
+      const inSat = n ? inside / n / 255 : 0;
+      let total = 0, m = 0;
+      for (let y = 0; y < h; y += 8) for (let x = 0; x < w; x += 8) { total += sat[y * w + x]; m++; }
+      const outSat = m ? total / m / 255 : inSat;
+      colour = 0.6 + Math.min(2.2, Math.abs(inSat - outSat) / 0.22);
+    }
+    out.push({ ...box, edge, colour, score: fill * Math.sqrt((box.x1 - box.x0) * (box.y1 - box.y0)) * Math.min(4, 0.6 + edge) * colour });
   }
   out.sort((a, b) => b.score - a.score);
   return out.slice(0, max);
@@ -850,11 +864,11 @@ export function readAtLearned(R, w, h, weights, floor = LEARNED_FLOOR) {
  * frame, and the reading that scores best wins. On these photographs the panel finder alone is exactly what used to
  * fail - it returns the tablecloth - so a reader that depends on it being right cannot work.
  */
-export function readDisplayLearned(gray, w, h, { weights = WEIGHTS, floor = LEARNED_FLOOR, rotations = true } = {}) {
+export function readDisplayLearned(gray, w, h, { weights = WEIGHTS, floor = LEARNED_FLOOR, rotations = true, sat = null } = {}) {
   const radii = [3, 6, 12, 24];
   const score = lines => lines.reduce((s, l) => s + l.conf * Math.min(l.digits, 4) * Math.sqrt(l.h), 0);
   const tryOnce = (g, W, H) => {
-    const cands = panels(g, W, H, 3).map(p => ({ ...p }));
+    const cands = panels(g, W, H, 3, sat).map(p => ({ ...p }));
     cands.push({ x0: 0, y0: 0, x1: W - 1, y1: H - 1, score: 0 });
     let best = { lines: [], quality: 0, panel: null };
     for (const c of cands) {

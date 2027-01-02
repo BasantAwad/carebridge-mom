@@ -1,7 +1,8 @@
 // Run the SHIPPED decoder (web/src/vision/*.js) over a folder of PGM photos and write predictions in the shape
 // tools/eval_ocr.py scores. No dependency: it reads the raw grayscale files tools/vision/prep_images.py wrote.
 //
-//   node tools/vision/eval_vision.mjs DIR [--out preds.json] [--verbose] [--reader learned|template]
+//   node tools/vision/eval_vision.mjs DIR [--out preds.json] [--verbose] [--reader learned|template|hybrid]
+//                                        [--saturation] [--guide-box]
 //
 // `--reader template` runs the seven-segment grid decoder this project shipped before the learned digit classifier, so
 // the two can be measured on the same folder and the change is visible rather than claimed.
@@ -12,6 +13,7 @@ import { readFileSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { readDisplay } from '../../web/src/vision/seven.js';
 import { parseReading } from '../../web/src/vision/parse.js';
+import { readGuide } from '../../web/src/vision/guide.js';
 
 function readPgm(path) {
   const buf = readFileSync(path);
@@ -37,17 +39,23 @@ const opt = name => { const i = args.indexOf(name); return i > 0 ? args[i + 1] :
 const verbose = args.includes('--verbose');
 const kind = opt('--kind');                       // 'BP' or 'G' when the folder is all one kind
 const reader = opt('--reader') || 'learned';      // 'template' = the grid decoder this replaced
+const useSat = args.includes('--saturation');     // hand the reader the saturation channel as well as luma
+const guideBox = args.includes('--guide-box');    // the photos were taken through the guide box: crop before reading
 const outPath = opt('--out') || join(dir, 'predictions.json');
 
 const preds = {}, report = [];
-for (const f of readdirSync(dir).filter(f => f.endsWith('.pgm')).sort()) {
+for (const f of readdirSync(dir).filter(f => f.endsWith('.pgm') && !f.endsWith('.sat.pgm')).sort()) {
   const { gray, w, h } = readPgm(join(dir, f));
+  let sat = null;
+  if (useSat) { try { sat = readPgm(join(dir, f.replace(/\.pgm$/, '.sat.pgm'))).gray; } catch { sat = null; } }
   const t0 = process.hrtime.bigint();
   let read = { value: null, reason: 'no-number' };
-  const { lines } = readDisplay(gray, w, h, {
-    reader,
-    accept: ls => { const r = parseReading(ls, { kind }); return r.value ? 1 : (ls.length ? 0.25 : 0); },
-  });
+  // A guide-box folder is read through the crop, so the measurement is of the mode that will actually run on a
+  // photograph taken through a box - and of nothing outside it.
+  const acceptFn = ls => { const r = parseReading(ls, { kind }); return r.value ? 1 : (ls.length ? 0.25 : 0); };
+  const { lines } = guideBox
+    ? readGuide(gray, w, h, { reader, sat, accept: acceptFn })
+    : readDisplay(gray, w, h, { reader, sat, accept: acceptFn });
   read = parseReading(lines, { kind });
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
   const name = basename(f, '.pgm');

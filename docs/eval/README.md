@@ -180,3 +180,27 @@ camera screen" has two possible meanings and they are not the same work:
    before it could be relied on.
 
 Nothing here claims a number from either until photographs exist.
+
+## The saturation channel (built behind a flag, and it earns nothing yet)
+
+`prep_images.py` now writes a `<name>.sat.pgm` beside every luminance file, `eval_vision.mjs --saturation` hands it to
+the reader, and `panels()` scores a candidate on how far its interior saturation sits from the frame's (in either
+direction, because a backlit LCD is the most saturated thing in its frame and a reflective monitor the least). Measured
+on the eight photographs, with and without:
+
+| reader | saturation | read | exact | abstained | confident errors |
+| --- | --- | --- | --- | --- | --- |
+| hybrid | off | 0 | 0 | 8 | 0 |
+| hybrid | on | 0 | 0 | 8 | 0 |
+| learned | off | 1 | 0 | 7 | 1 |
+| learned | on | 1 | 0 | 7 | 1 |
+
+No change, because on these photographs neither reader gets as far as the panel: the crop it chooses is wrong either
+way. So the cue is recorded as measured-and-unproven, it stays behind the flag, and nothing in the shipped path uses it.
+It is the one thing here that a guide-box photograph would let us judge properly, since then the crop is known and the
+question is only about the digits.
+
+Also worth recording: the free-standing `learned` stage now returns a *pressure* reading on a photograph whose label is
+a glucose value, and `tools/eval_ocr.py` raises on that rather than counting it. That is one more reason it is not the
+default, and the harness needs to count a kind mismatch as a confident error instead of crashing before the guide-box
+batch arrives.

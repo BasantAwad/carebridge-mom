@@ -20,12 +20,17 @@ EXTS = {".jpg", ".jpeg", ".png", ".heic", ".webp", ".bmp"}
 def prep(src: Path, out: Path, max_edge: int) -> dict:
     im = Image.open(src)
     im = ImageOps.exif_transpose(im)          # the phone writes rotation in EXIF; canvas applies it, so do we
-    im = im.convert("L")
-    w, h = im.size
+    rgb = im.convert("RGB")
+    w, h = rgb.size
     if max(w, h) > max_edge:
         k = max_edge / max(w, h)
-        im = im.resize((max(1, round(w * k)), max(1, round(h * k))), Image.LANCZOS)
-    return {"w": im.size[0], "h": im.size[1], "gray": list(im.getdata())}
+        rgb = rgb.resize((max(1, round(w * k)), max(1, round(h * k))), Image.LANCZOS)
+    im = rgb.convert("L")
+    # The saturation channel: the reader is grayscale by contract, but a backlit LCD's colour is the strongest thing in
+    # the frame (docs/eval/mom-meters/README.md). It is written beside the luminance so the harness can measure whether
+    # using it helps, and nothing reads it unless a reader asks for it.
+    sat = rgb.convert("HSV").getchannel("S")
+    return {"w": im.size[0], "h": im.size[1], "gray": list(im.getdata()), "sat": list(sat.getdata())}
 
 
 def main(argv=None) -> int:
@@ -44,6 +49,9 @@ def main(argv=None) -> int:
         with open(out / f"{name}.pgm", "wb") as f:
             f.write(f"P5\n{rec['w']} {rec['h']}\n255\n".encode("ascii"))
             f.write(bytes(rec["gray"]))
+        with open(out / f"{name}.sat.pgm", "wb") as f:
+            f.write(f"P5\n{rec['w']} {rec['h']}\n255\n".encode("ascii"))
+            f.write(bytes(rec["sat"]))
         manifest[name] = {"w": rec["w"], "h": rec["h"], "source": p.name}
         print(f"{name}: {rec['w']}x{rec['h']}")
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False), encoding="utf8")
