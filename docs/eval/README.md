@@ -36,6 +36,7 @@ else.
 | simulated captures, heavy degradation (seed 11) | 40 | 3 | 2 | 0 |
 | real photographs of real meters (Wikimedia Commons, CC BY-SA) | 4 | 0 | 0 | 0 |
 | her mother's meters (`mom-meters/`, real photographs of this family's meters) | 8 | 0 | 0 | 0 |
+| the same four sets, read by the learned digit classifier (`--reader learned`) | 68 | 7 | 0 | 3 |
 
 Read that table honestly:
 
@@ -61,3 +62,24 @@ the digits are 10-25 degrees off level, and a backlit LCD puts three tones in on
 **Verdict: not ready to be trusted with a real reading.** The abstention behaviour is right (a wrong glucose number is
 worse than none, SAFETY.md 5) and the harness is finished, but the read rate on real photos is 0 and that is the work
 that remains.
+
+## The learned digit classifier (2027-01-02, third run)
+
+`--reader learned` runs the stage that was built to replace the seven-segment grid: a band-passed ink map, rows of ink,
+a searched pitch, and a small MLP over a 16x24 cell patch with an explicit unsure class (`web/src/vision/digitnet.js`,
+weights in `digit_weights.js`, trained by `tools/vision/train_digit_mlp.mjs` on simulated cells only).
+
+| set | reader | read | exact | abstained | confident errors |
+| --- | --- | --- | --- | --- | --- |
+| mild simulation, 20 | grid (shipped) | 11 | 9 | 9 | 0 |
+| mild simulation, 20 | learned | 3 | 0 | 17 | 0 |
+| heavy simulation, 40 | grid (shipped) | 1 | 0 | 39 | 0 |
+| heavy simulation, 40 | learned | 3 | 0 | 37 | 2 |
+| her mother's photographs, 8 | grid (shipped) | 0 | 0 | 8 | 0 |
+| her mother's photographs, 8 | learned | 1 | 0 | 7 | **1** |
+
+It is not switched on. `readDisplay()` still defaults to the grid decoder, because the learned stage produced a
+confident wrong number on a real photograph (61 for a display reading 10) and the shipped one produced none.
+`docs/eval/mom-meters/README.md` records the build, the numbers and what still fails, and the reasons are not
+parameter tuning: the classifier's own accept rate at the 0.85 floor is 43% on a held-out split of its own training
+distribution, and a cell holding two half digits is the mistake it makes.

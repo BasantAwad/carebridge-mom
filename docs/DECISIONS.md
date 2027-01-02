@@ -160,6 +160,15 @@ read, what it may do with what it reads, and what has been measured.
   (all five glucose meters among them), abstained on 37 of 40 heavily degraded ones, and read
   none of the 4 real photographs available. It is **not** wired into the reading screen yet, because
   a reader that cannot read a real photo would only take her time.
+- **Amended 2027-01-02: the reading stage is a learned classifier, and it is not switched on yet.** The grid fit was
+  abandoned after three attempts (`docs/eval/mom-meters/README.md`); what replaces it is a small MLP over a 16x24
+  band-passed cell patch with an explicit unsure class, trained on simulated glyph cells whose light is matched to this
+  family's photographs and never on the photographs themselves, with the weights as a JSON module so the app keeps its
+  no-dependency, no-network rule. It abstains when a cell is not one of the ten digits, keeps the 0.85 floor, and is
+  measured by the same harness (`--reader learned`). It is **built and measured, not enabled**: on the eight real
+  photographs it read one and got it wrong (61 for a display reading 10), while the grid decoder read none and got
+  none wrong. `readDisplay()` therefore still defaults to the grid decoder. Switching it on is one line and needs
+  numbers that say it can.
 - **The box is a different problem.** Reading a name and a strength off packaging needs real text recognition, which is
   a model and a download. That is not decided here; it will need its own ADR and its own measured numbers, and if it
   needs the owner's server the photo must be an explicit choice she makes per photo.

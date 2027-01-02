@@ -14,6 +14,9 @@
 // against the ten templates. Digits are found from the bars rather than from merged blobs because a blob merge breaks
 // the moment the light is wrong: one radius too large welds a digit to the bezel, one too small splits it in three.
 
+import { inkResponseRadii, cellFeature, classify, percentile, MIN_SPREAD } from './digitnet.js';
+import WEIGHTS from './digit_weights.js';
+
 /** Which bars are lit for each digit: a top, b top-right, c bottom-right, d bottom, e bottom-left, f top-left, g middle. */
 export const TEMPLATES = {
   0: 'abcdef', 1: 'bc', 2: 'abdeg', 3: 'abcdg', 4: 'bcfg',
@@ -472,7 +475,7 @@ export function rotateQuarter(gray, w, h, times = 1) {
  * pass is tried first and a quarter turn each way only if that finds nothing worth having.
  * Returns {lines, quality, rotated} with the numbers largest-and-highest first.
  */
-export function readDisplay(gray, w, h, { enough = 3.4, accept = lines => (lines.length ? 1 : 0) } = {}) {
+export function readDisplayTemplate(gray, w, h, { enough = 3.4, accept = lines => (lines.length ? 1 : 0) } = {}) {
   // `accept` lets the caller say what a good reading looks like (the parser knows that 888 is not a blood pressure),
   // so a confident but impossible answer from one polarity cannot beat a plausible one from the other.
   const score = lines => accept(lines) * lines.reduce((s, l) => s + l.conf * Math.min(l.digits, 4), 0);
@@ -497,4 +500,283 @@ export function readDisplay(gray, w, h, { enough = 3.4, accept = lines => (lines
     if (best.quality >= enough) break;
   }
   return { lines: best.lines.sort((a, b) => b.h - a.h || a.y0 - b.y0), quality: round(best.quality), rotated: best.rotated, dark: best.dark, panel: best.panel };
+}
+
+
+// ===================================================================================================================
+// The reading stage that replaced the grid: find the ink, place cells on it, and let the classifier judge each cell.
+//
+// The template decoder above needs two things a photograph does not give it: the display as a clean two-tone rectangle,
+// and a cell grid whose pitch and vertical span match the meter's own glyphs. On the family's eight photographs that
+// failed in every combination that was tried, and the failures were the dangerous kind - a 7 read as a 1 because the
+// cell's top edge sat above the digit, at 0.9 confidence (docs/eval/mom-meters/README.md).
+//
+// This stage keeps the parts that worked - the display is found, the ink is found by local contrast, the pitch is
+// searched rather than assumed - and replaces the last step. A cell is no longer scored by asking which bars are lit;
+// a small classifier looks at the cell and answers with a digit or with "not a digit". It is trained to be unsure on
+// the things that make a grid reader wrong: a cell half a pitch off, a glyph with a bar faded, a blank cell, a letter.
+//
+// The floor is the shipped one, 0.85, unchanged. It is not a knob: no number is ever reported under it, and the
+// measurements in docs/eval/README.md were made with it at 0.85 both before and after this change.
+// ===================================================================================================================
+
+/** A digit's probability must clear this. The same 0.85 the template decoder uses for a line: SAFETY.md 5. */
+export const LEARNED_FLOOR = 0.85;
+
+/** Cell width as a fraction of the digit pitch. A seven-segment cell is mostly gap; 0.62 of the pitch holds the glyph
+ *  and a little glass either side, on this family's meter (glyph 0.34-0.58 of the cell height, pitch 1.0-1.5 of it)
+ *  and on the simulated ones (pitch 0.73 of it). */
+const CELL_W_OF_PITCH = 0.62;
+
+/** Every smooth panel in the photo, best first: the display is one of them and the rest cost only a scan each. */
+export function panels(gray, w, h, max = 3) {
+  const bs = Math.max(6, Math.round(Math.min(w, h) / 48));
+  const gw = Math.floor(w / bs), gh = Math.floor(h / bs);
+  if (gw < 4 || gh < 4) return [];
+  const level = new Float64Array(gw * gh), spread = new Float64Array(gw * gh);
+  for (let by = 0; by < gh; by++) {
+    for (let bx = 0; bx < gw; bx++) {
+      const vals = [];
+      for (let y = by * bs; y < (by + 1) * bs; y += 2) for (let x = bx * bs; x < (bx + 1) * bs; x += 2) vals.push(gray[y * w + x]);
+      vals.sort((a, b) => a - b);
+      level[by * gw + bx] = vals[vals.length >> 1];
+      spread[by * gw + bx] = vals[vals.length - 1] - vals[0];
+    }
+  }
+  const flat = i => spread[i] <= 26;
+  const seen = new Uint8Array(gw * gh), stack = new Int32Array(gw * gh), comps = [];
+  for (let start = 0; start < gw * gh; start++) {
+    if (!flat(start) || seen[start]) continue;
+    let sp = 0, n = 0, x0 = gw, y0 = gh, x1 = -1, y1 = -1;
+    const push = i => { seen[i] = 1; stack[sp++] = i; };
+    push(start);
+    while (sp) {
+      const i = stack[--sp], x = i % gw, y = (i - x) / gw;
+      n++;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      const near = j => flat(j) && !seen[j] && Math.abs(level[j] - level[i]) <= 14;
+      if (x > 0 && near(i - 1)) push(i - 1);
+      if (x < gw - 1 && near(i + 1)) push(i + 1);
+      if (y > 0 && near(i - gw)) push(i - gw);
+      if (y < gh - 1 && near(i + gw)) push(i + gw);
+    }
+    comps.push({ n, x0, y0, x1, y1 });
+  }
+  const out = [];
+  for (const c of comps) {
+    const bw = c.x1 - c.x0 + 1, bh = c.y1 - c.y0 + 1;
+    const fill = c.n / (bw * bh);
+    const aspect = bw / bh;
+    if (fill < 0.45 || aspect < 0.35 || aspect > 6) continue;
+    if (c.n * bs * bs < 0.015 * w * h) continue;
+    const box = {
+      x0: c.x0 * bs, y0: c.y0 * bs,
+      x1: Math.min(w - 1, (c.x1 + 1) * bs - 1), y1: Math.min(h - 1, (c.y1 + 1) * bs - 1),
+    };
+    out.push({ ...box, score: fill * Math.sqrt((box.x1 - box.x0) * (box.y1 - box.y0)) });
+  }
+  out.sort((a, b) => b.score - a.score);
+  return out.slice(0, max);
+}
+
+/** The rows of ink in a response map: bands of rows that carry ink, with empty rows between them. */
+export function rowsOf(R, w, h, { minH = 8 } = {}) {
+  const prof = new Float64Array(h);
+  const clip = percentile(R, 0.995);
+  for (let y = 0; y < h; y++) {
+    let s = 0;
+    for (let x = 0; x < w; x++) { const v = R[y * w + x]; s += v > clip ? clip : v; }
+    prof[y] = s;
+  }
+  let peak = 0;
+  for (const v of prof) if (v > peak) peak = v;
+  if (peak <= 0) return [];
+  const floor = 0.30 * peak;
+  const out = [];
+  let start = -1;
+  for (let y = 0; y <= h; y++) {
+    const on = y < h && prof[y] > floor;
+    if (on && start < 0) start = y;
+    if (!on && start >= 0) {
+      if (y - start >= minH) out.push({ y0: start, y1: y - 1, h: y - start });
+      start = -1;
+    }
+  }
+  // A band can hold more than one row - a meter's date line sits close above its reading, and a bright patch welds a
+  // monitor's three rows into one band. The digits are where the ink is densest, so keep the band's own peak region
+  // and grow it while the profile stays near that peak: one row, not two.
+  const tight = [];
+  for (const b of out) {
+    let p = 0, py = b.y0;
+    for (let y = b.y0; y <= b.y1; y++) if (prof[y] > p) { p = prof[y]; py = y; }
+    let y0 = py, y1 = py;
+    while (y0 > b.y0 && prof[y0 - 1] > 0.45 * p) y0--;
+    while (y1 < b.y1 && prof[y1 + 1] > 0.45 * p) y1++;
+    if (y1 - y0 + 1 >= minH) tight.push({ y0, y1, h: y1 - y0 + 1 });
+  }
+  return tight;
+}
+
+/**
+ * Where one row's digits actually are, and how much the row leans.
+ *
+ * `slope` is the tilt of the row: the digits' own ink centres drift down (or up) across the row when the meter was
+ * held crooked, which on a three-digit number at 10 degrees is a fifth of a cell from the first digit to the last - far
+ * more than a cell box can absorb. Straightening the whole photo was tried and did not survive the black corners it
+ * filled; a per-cell vertical offset costs one multiply and moves nothing else.
+ */
+export function rowExtent(R, w, h, band) {
+  const vals = [];
+  for (let y = band.y0; y <= band.y1; y++) for (let x = 0; x < w; x += 2) vals.push(R[y * w + x]);
+  if (!vals.length) return null;
+  vals.sort((a, b) => a - b);
+  const p97 = vals[Math.round(0.97 * (vals.length - 1))];
+  const t = Math.max(MIN_SPREAD, 0.45 * p97);
+  const tops = [], bots = [], cols = [];
+  for (let x = 0; x < w; x++) {
+    let top = -1, bot = -1, sy = 0, sw = 0;
+    for (let y = band.y0; y <= band.y1; y++) {
+      const v = R[y * w + x];
+      if (v >= t) { if (top < 0) top = y; bot = y; sy += v * y; sw += v; }
+    }
+    if (top < 0) continue;
+    tops.push(top); bots.push(bot);
+    cols.push({ x, top, bot, cy: sy / sw });
+  }
+  if (cols.length < 3) return null;
+  const at = (arr, p) => { const a = arr.slice().sort((p, q) => p - q); return a[Math.round(p * (a.length - 1))]; };
+  const y0 = at(tops, 0.10), y1 = at(bots, 0.90);
+  const ch = y1 - y0 + 1;
+  if (ch < 8) return null;
+  const tall = cols.filter(c => c.bot - c.top + 1 >= 0.55 * ch);
+  if (tall.length < 2) return null;
+  // Least squares of the ink centre against x, over the tall columns only: a printed label is shorter and sits on a
+  // different line, and would drag the fit.
+  let sx = 0, sy = 0, sxx = 0, sxy = 0, n = 0;
+  for (const c of tall) { sx += c.x; sy += c.cy; sxx += c.x * c.x; sxy += c.x * c.cy; n++; }
+  const den = n * sxx - sx * sx;
+  const slope = Math.abs(den) < 1e-6 ? 0 : (n * sxy - sx * sy) / den;
+  return { x0: tall[0].x, x1: tall[tall.length - 1].x, y0, y1, h: ch, slope: Math.max(-0.45, Math.min(0.45, slope)) };
+}
+
+/**
+ * One row -> the number written in it, or null.
+ *
+ * The pitch is searched, not assumed: a meter draws its digits at one pitch and the reader does not know it, so it
+ * tries every plausible one and keeps the arrangement that reads best. What makes an arrangement good is that every
+ * cell is a confident digit *and* that the cells together cover the row's ink - a number that explains only part of
+ * what is written there is not the number.
+ */
+export function readRowLearned(R, w, h, band, weights, floor = LEARNED_FLOOR) {
+  const ext = rowExtent(R, w, h, band);
+  if (!ext) return null;
+  const ch = ext.h;
+  if (ch > 0.85 * h) return null;
+  const ymid = (ext.y0 + ext.y1) / 2, xmid = (ext.x0 + ext.x1) / 2;
+  let best = null;
+  const PITCHES = 10;
+  for (let pi = 0; pi < PITCHES; pi++) {
+    const pitch = ch * (0.62 + pi * (1.62 - 0.62) / (PITCHES - 1));
+    const cw = CELL_W_OF_PITCH * pitch;
+    for (let li = 0; li < 4; li++) {
+      const start = ext.x0 - li * 0.22 * pitch;
+      let digits = '', minp = 1, cells = [];
+      for (let k = 0; k < 5; k++) {
+        const cx = start + k * pitch + cw / 2;
+        if (cx - cw / 2 < 1 || cx + cw / 2 > w - 2) break;
+        const dy = ext.slope * (cx - xmid);
+        const box = { x0: cx - cw / 2, x1: cx + cw / 2, y0: ymid + dy - ch / 2, y1: ymid + dy + ch / 2 };
+        const r = classify(cellFeature(R, w, h, box), weights);
+        if (r.label === 'unsure' || r.prob < floor) break;
+        digits += r.label;
+        minp = Math.min(minp, r.prob);
+        cells.push({ ...box, digit: r.label, prob: r.prob });
+        // The cells must cover the ink: a layout that stops before the last digit of the row is a shorter number.
+        const leftGap = start - ext.x0, rightGap = ext.x1 - (start + k * pitch + cw);
+        if (leftGap > 0.45 * pitch || rightGap > 0.45 * pitch) continue;
+        if (!best || digits.length > best.digits.length || (digits.length === best.digits.length && minp > best.minp)) {
+          best = { digits, minp, cells: cells.slice(), pitch, x0: start, x1: start + k * pitch + cw };
+        }
+      }
+    }
+  }
+  if (!best) return null;
+  const text = best.digits;
+  const value = Number(text);
+  if (!Number.isFinite(value)) return null;
+  return {
+    text, value, conf: Math.round(best.minp * 1000) / 1000, digits: text.length,
+    x0: Math.round(best.x0), x1: Math.round(best.x1), y0: ext.y0, y1: ext.y1, h: ch,
+    decimal: false, cells: best.cells,
+  };
+}
+
+/** Every number one response map contains, best first. */
+export function readAtLearned(R, w, h, weights, floor = LEARNED_FLOOR) {
+  const lines = [];
+  for (const band of rowsOf(R, w, h)) {
+    const line = readRowLearned(R, w, h, band, weights, floor);
+    if (line) lines.push(line);
+  }
+  // Two rows can be read from the same digits twice when a band splits; keep the strongest per horizontal span.
+  lines.sort((a, b) => b.h - a.h || a.y0 - b.y0);
+  return { lines };
+}
+
+/**
+ * Read a photograph with the learned stage.
+ *
+ * The display is looked for, but finding it is not load-bearing: every smooth panel is tried, and so is the whole
+ * frame, and the reading that scores best wins. On these photographs the panel finder alone is exactly what used to
+ * fail - it returns the tablecloth - so a reader that depends on it being right cannot work.
+ */
+export function readDisplayLearned(gray, w, h, { weights = WEIGHTS, floor = LEARNED_FLOOR, rotations = true } = {}) {
+  const radii = [3, 6, 12, 24];
+  const score = lines => lines.reduce((s, l) => s + l.conf * Math.min(l.digits, 4) * Math.sqrt(l.h), 0);
+  const tryOnce = (g, W, H) => {
+    const cands = panels(g, W, H, 3).map(p => ({ ...p }));
+    cands.push({ x0: 0, y0: 0, x1: W - 1, y1: H - 1, score: 0 });
+    let best = { lines: [], quality: 0, panel: null };
+    for (const c of cands) {
+      // A little margin inside the panel: its own frame is a bright edge and would be read as a row of ink.
+      const mx = Math.round(0.02 * (c.x1 - c.x0)), my = Math.round(0.03 * (c.y1 - c.y0));
+      const box = { x0: Math.min(c.x1, c.x0 + mx), y0: Math.min(c.y1, c.y0 + my), x1: Math.max(c.x0, c.x1 - mx), y1: Math.max(c.y0, c.y1 - my) };
+      const view = crop(g, W, box);
+      const R = inkResponseRadii(view.gray, view.w, view.h, radii);
+      const { lines } = readAtLearned(R, view.w, view.h, weights, floor);
+      const shifted = lines.map(l => ({ ...l, x0: l.x0 + box.x0, x1: l.x1 + box.x0, y0: l.y0 + box.y0, y1: l.y1 + box.y0 }));
+      const q = score(shifted);
+      if (q > best.quality) best = { lines: shifted, quality: q, panel: c };
+    }
+    return best;
+  };
+  let best = tryOnce(gray, w, h);
+  let rotated = 0;
+  if (!best.lines.length && rotations) {
+    for (const [times, deg] of [[1, 90], [3, 270], [2, 180]]) {
+      const img = rotateQuarter(gray, w, h, times);
+      const got = tryOnce(img.gray, img.w, img.h);
+      if (got.quality > best.quality) { best = got; rotated = deg; }
+      if (best.lines.length) break;
+    }
+  }
+  return {
+    lines: best.lines.sort((a, b) => b.h - a.h || a.y0 - b.y0),
+    quality: Math.round(best.quality), rotated, panel: best.panel, reader: 'learned',
+  };
+}
+
+/**
+ * Read a grayscale photo. `reader` picks the stage: 'template' (the seven-segment grid decoder this project shipped) or
+ * 'learned' (the digit classifier that replaces its reading step).
+ *
+ * The default is still 'template'. The learned stage is built and measured, and it is not switched on, because on the
+ * family's eight photographs it produced confident wrong numbers - 61 for a display reading 10, and 87 for one reading
+ * 147 in the build before it - while the grid decoder produced none. A reader that abstains on every real photo is
+ * useless; a reader that answers wrongly is worse than useless (SAFETY.md 5), and that trade is not mine to make.
+ * Flipping this default is one line, and it should happen when the numbers in docs/eval/README.md say it can.
+ */
+export function readDisplay(gray, w, h, opts = {}) {
+  const { reader = 'template', ...rest } = opts;
+  return reader === 'learned' ? readDisplayLearned(gray, w, h, rest) : readDisplayTemplate(gray, w, h, rest);
 }

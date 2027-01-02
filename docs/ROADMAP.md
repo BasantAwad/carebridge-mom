@@ -47,7 +47,10 @@ Status legend: ✅ done in scaffold · ⬜ todo
   **Not wired into the reading screen and not to be wired in until it reads real photos.** ✅ the family's own photos
   are now the test set (`docs/eval/mom-meters/`, 8 real photographs, labels committed with the family's permission):
   measured 2027-01-02, **0 of 8 read, 8 abstained, 0 wrong numbers** - it abstains on every photo that does show a
-  number, so it is safe and still useless on real captures. ⬜ make it read them: locate the glass rather than the
+  number, so it is safe and still useless on real captures. ✅ **the reading stage was replaced with a learned digit
+  classifier** (ADR-013 amended): synthetic glyph cells with the family's photographs' light, a 16x24 patch MLP with
+  an unsure class, weights as JSON, wired behind `--reader learned` · measured 2027-01-02: **1 of 8 read and it was
+  wrong (61 for 10)**, so it is built and **not switched on**; `readDisplay()` still defaults to the grid decoder. ⬜ make it read them: locate the glass rather than the
   largest smooth rectangle, straighten the tilt, mask by local contrast inside the panel, and fit the cell grid to the
   meter's own glyphs. ADR-013.
 - ⬜ Medication box reader (name + strength) — needs real text recognition; own ADR, own measured numbers, and an

@@ -1,0 +1,143 @@
+// The learned digit classifier and the reading stage built on it, tested without a browser and without a photo.
+//
+// What is worth asserting here is not "it reads the family's meters" - that is measured on the photographs by
+// tools/vision/ and reported in docs/eval/README.md, and a unit test that drew its own digits would prove nothing
+// about a camera. What is asserted is the behaviour the safety rules depend on: a cell with no digit in it is not a
+// digit, a cell holding half of each of two digits is not a digit, the weights that ship have the shape the reader
+// expects, and the reader still abstains rather than guessing.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  PATCH_W, PATCH_H, N_FEATURES, CLASSES, UNSURE, boxBlur, inkResponse, inkResponseRadii, cellFeature,
+  classify, patchBars, percentile, softmax,
+} from '../src/vision/digitnet.js';
+import WEIGHTS from '../src/vision/digit_weights.js';
+import { readDisplay, readDisplayLearned, readDisplayTemplate, panels, rowsOf, rowExtent } from '../src/vision/seven.js';
+
+/** A buffer with one seven-segment digit drawn into it, pale glass, dark bars. */
+function drawDigit(w, h, x0, y0, cw, ch, digit, { ink = 30, paper = 200 } = {}) {
+  const g = new Uint8Array(w * h).fill(paper);
+  const SEG = { 0: 'abcdef', 1: 'bc', 2: 'abdeg', 3: 'abcdg', 4: 'bcfg', 5: 'acdfg', 6: 'acdefg', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg' };
+  const bars = {
+    a: [0.18, 0.0, 0.82, 0.13], b: [0.8, 0.08, 1.0, 0.45], c: [0.8, 0.55, 1.0, 0.92],
+    d: [0.18, 0.87, 0.82, 1.0], e: [0.0, 0.55, 0.2, 0.92], f: [0.0, 0.08, 0.2, 0.45], g: [0.18, 0.44, 0.82, 0.57],
+  };
+  for (const name of SEG[digit]) {
+    const [ax, ay, bx, by] = bars[name];
+    for (let y = Math.round(y0 + ay * ch); y < Math.round(y0 + by * ch); y++) {
+      for (let x = Math.round(x0 + ax * cw); x < Math.round(x0 + bx * cw); x++) {
+        if (y >= 0 && y < h && x >= 0 && x < w) g[y * w + x] = ink;
+      }
+    }
+  }
+  return g;
+}
+
+test('the shipped weights have the shape the reader reads them with', () => {
+  assert.equal(WEIGHTS.in, N_FEATURES);
+  assert.equal(WEIGHTS.w1.length, WEIGHTS.hidden * N_FEATURES);
+  assert.equal(WEIGHTS.w2.length, CLASSES.length * WEIGHTS.hidden);
+  assert.deepEqual(WEIGHTS.classes, CLASSES);
+  assert.equal(CLASSES[UNSURE], 'unsure');
+  assert.ok(WEIGHTS.floor >= 0.85, `floor ${WEIGHTS.floor} is below the shipped 0.85`);
+});
+
+test('softmax is a distribution and boxBlur keeps a flat field flat', () => {
+  const p = softmax([1, 2, 3]);
+  assert.ok(Math.abs(p.reduce((a, b) => a + b, 0) - 1) < 1e-9);
+  const g = new Uint8Array(20 * 20).fill(120);
+  const b = boxBlur(g, 20, 20, 3);
+  assert.ok([...b].every(v => Math.abs(v - 120) < 1e-6));
+});
+
+test('a feature vector is the patch and its seven bars, and a blank cell has almost no strength', () => {
+  const w = 90, h = 90;
+  const g = new Uint8Array(w * h).fill(200);              // flat glass: nothing written on it
+  const R = inkResponse(g, w, h, 50);
+  const f = cellFeature(R, w, h, { x0: 25, x1: 65, y0: 20, y1: 70 });
+  assert.equal(f.length, N_FEATURES);
+  assert.ok(f[N_FEATURES - 2] < 0.2, `strength ${f[N_FEATURES - 2]}`);
+  const r = classify(f, WEIGHTS);
+  assert.equal(r.label, 'unsure', `a blank cell was read as ${r.label} at ${r.prob}`);
+});
+
+test('a cell with a digit in it is not a blank cell', () => {
+  const w = 90, h = 90;
+  const g = drawDigit(w, h, 30, 20, 30, 50, 8);
+  const R = inkResponse(g, w, h, 50);
+  const f = cellFeature(R, w, h, { x0: 25, x1: 65, y0: 15, y1: 75 });
+  assert.ok(f[N_FEATURES - 2] > 0.3, `strength ${f[N_FEATURES - 2]}`);
+  assert.ok(f[N_FEATURES - 1] > 0.05, `fill ${f[N_FEATURES - 1]}`);
+});
+
+test('a cell holding half of each of two digits is not one of the ten digits', () => {
+  // Two glyphs a half pitch apart, both inside one cell box: the mistake a pitch that is too wide makes, and the one
+  // that turns a three-digit number into a two-digit one.
+  const w = 160, h = 110;
+  let g = drawDigit(w, h, 20, 25, 34, 60, 8);
+  const second = drawDigit(w, h, 60, 25, 34, 60, 0, { paper: 200 });
+  for (let i = 0; i < g.length; i++) if (second[i] !== 200) g[i] = second[i];
+  const R = inkResponse(g, w, h, 60);
+  const f = cellFeature(R, w, h, { x0: 40, x1: 82, y0: 20, y1: 90 });
+  const r = classify(f, WEIGHTS);
+  assert.ok(r.label === 'unsure' || r.prob < WEIGHTS.floor, `read ${r.label} at ${r.prob}`);
+});
+
+test('the bar densities of a full patch are high and of an empty one are not', () => {
+  const full = new Float32Array(PATCH_W * PATCH_H).fill(1);
+  assert.ok([...patchBars(full)].every(v => v > 0.99));
+  const empty = new Float32Array(PATCH_W * PATCH_H);
+  assert.ok([...patchBars(empty)].every(v => v === 0));
+});
+
+test('a row of ink is one band, and its extent follows the digits', () => {
+  const w = 400, h = 200;
+  let g = new Uint8Array(w * h).fill(200);
+  const cw = 40, ch = 90;
+  for (let i = 0; i < 3; i++) {
+    const d = drawDigit(w, h, 100 + i * 60, 50, cw, ch, [1, 4, 7][i]);
+    for (let j = 0; j < g.length; j++) if (d[j] !== 200) g[j] = d[j];
+  }
+  const R = inkResponseRadii(g, w, h, [3, 6, 12, 24]);
+  const rows = rowsOf(R, w, h);
+  assert.equal(rows.length, 1, JSON.stringify(rows));
+  const ext = rowExtent(R, w, h, rows[0]);
+  assert.ok(ext, 'no extent');
+  assert.ok(Math.abs(ext.h - ch) < 12, `height ${ext.h} for a ${ch}px glyph`);
+  assert.ok(ext.x1 - ext.x0 > 100, `x0 ${ext.x0} x1 ${ext.x1}`);   // a 1 is one stroke at the right of its cell
+});
+
+test('a blank photo has no number in it, in either stage', () => {
+  const w = 300, h = 200;
+  const g = new Uint8Array(w * h).fill(190);
+  assert.deepEqual(readDisplayLearned(g, w, h).lines, []);
+  assert.deepEqual(readDisplayTemplate(g, w, h).lines, []);
+});
+
+test('the two stages are both reachable, and template is the default', () => {
+  const w = 300, h = 200;
+  const g = new Uint8Array(w * h).fill(190);
+  assert.deepEqual(readDisplay(g, w, h), readDisplayTemplate(g, w, h));
+  assert.deepEqual(readDisplay(g, w, h, { reader: 'learned' }).lines, []);
+  assert.equal(readDisplay(g, w, h, { reader: 'learned' }).reader, 'learned');
+});
+
+test('panels finds a display in a frame and nothing in a blank wall', () => {
+  const w = 400, h = 300;
+  const g = new Uint8Array(w * h).fill(240);
+  for (let y = 60; y < 240; y++) for (let x = 90; x < 310; x++) g[y * w + x] = 170;
+  const p = panels(g, w, h);
+  assert.ok(p.length >= 1);
+  // The frame's own flat surround is a candidate too - the display is not assumed to be the biggest flat thing, it is
+  // one of the panels tried, which is why the panel finder being wrong is no longer fatal.
+  assert.ok(p.some(c => c.x0 >= 60 && c.x1 <= 340 && c.y0 >= 40 && c.y1 <= 260), JSON.stringify(p));
+  // A blank wall is one flat panel - the frame itself - and that is harmless: the reading stage finds no digits on it.
+  assert.ok(panels(new Uint8Array(300 * 300).fill(200), 300, 300).length <= 1);
+});
+
+test('percentile of a flat buffer is that value, and of a ramp is near the fraction', () => {
+  assert.equal(percentile(new Float32Array(100).fill(7), 0.5), 7);
+  const ramp = new Float32Array(1000).map((_, i) => i / 1000 * 100);
+  const p = percentile(ramp, 0.5);
+  assert.ok(p > 40 && p < 60, `${p}`);
+});

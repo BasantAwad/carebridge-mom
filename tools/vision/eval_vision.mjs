@@ -1,7 +1,10 @@
 // Run the SHIPPED decoder (web/src/vision/*.js) over a folder of PGM photos and write predictions in the shape
 // tools/eval_ocr.py scores. No dependency: it reads the raw grayscale files tools/vision/prep_images.py wrote.
 //
-//   node tools/vision/eval_vision.mjs DIR [--out preds.json] [--verbose] [--debug-dir DIR]
+//   node tools/vision/eval_vision.mjs DIR [--out preds.json] [--verbose] [--reader learned|template]
+//
+// `--reader template` runs the seven-segment grid decoder this project shipped before the learned digit classifier, so
+// the two can be measured on the same folder and the change is visible rather than claimed.
 //
 // A photo the decoder cannot read produces an empty prediction, which eval_ocr.py counts as an abstention, not an
 // error. A photo it reads and gets wrong is a confident error, and that is the number that must stay at zero.
@@ -33,6 +36,7 @@ if (!dir) { console.error('usage: node tools/vision/eval_vision.mjs DIR [--out p
 const opt = name => { const i = args.indexOf(name); return i > 0 ? args[i + 1] : null; };
 const verbose = args.includes('--verbose');
 const kind = opt('--kind');                       // 'BP' or 'G' when the folder is all one kind
+const reader = opt('--reader') || 'learned';      // 'template' = the grid decoder this replaced
 const outPath = opt('--out') || join(dir, 'predictions.json');
 
 const preds = {}, report = [];
@@ -41,6 +45,7 @@ for (const f of readdirSync(dir).filter(f => f.endsWith('.pgm')).sort()) {
   const t0 = process.hrtime.bigint();
   let read = { value: null, reason: 'no-number' };
   const { lines } = readDisplay(gray, w, h, {
+    reader,
     accept: ls => { const r = parseReading(ls, { kind }); return r.value ? 1 : (ls.length ? 0.25 : 0); },
   });
   read = parseReading(lines, { kind });
