@@ -14,6 +14,7 @@ import { join, basename } from 'node:path';
 import { readDisplay } from '../../web/src/vision/seven.js';
 import { parseReading } from '../../web/src/vision/parse.js';
 import { readGuide } from '../../web/src/vision/guide.js';
+import { modelFor, modelRefusal } from '../../web/src/vision/models.js';
 
 function readPgm(path) {
   const buf = readFileSync(path);
@@ -41,6 +42,7 @@ const kind = opt('--kind');                       // 'BP' or 'G' when the folder
 const reader = opt('--reader') || 'learned';      // 'template' = the grid decoder this replaced
 const useSat = args.includes('--saturation');     // hand the reader the saturation channel as well as luma
 const guideBox = args.includes('--guide-box');    // the photos were taken through the guide box: crop before reading
+const model = opt('--model');                      // 'GLM-74' / 'HEM-7120-E': what the meter can show at all
 const outPath = opt('--out') || join(dir, 'predictions.json');
 
 const preds = {}, report = [];
@@ -54,9 +56,13 @@ for (const f of readdirSync(dir).filter(f => f.endsWith('.pgm') && !f.endsWith('
   // photograph taken through a box - and of nothing outside it.
   const acceptFn = ls => { const r = parseReading(ls, { kind }); return r.value ? 1 : (ls.length ? 0.25 : 0); };
   const { lines } = guideBox
-    ? readGuide(gray, w, h, { reader, sat, accept: acceptFn })
-    : readDisplay(gray, w, h, { reader, sat, accept: acceptFn });
+    ? readGuide(gray, w, h, { reader, sat, accept: acceptFn, model })
+    : readDisplay(gray, w, h, { reader, sat, accept: acceptFn, model });
   read = parseReading(lines, { kind });
+  // A reading the meter cannot physically show is refused here, so it counts as an abstention rather than as a wrong
+  // number the reader was never allowed to offer.
+  const veto = read.value ? modelRefusal(modelFor(model), read.value) : null;
+  if (veto) read = { value: null, reason: `model: ${veto}` };
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
   const name = basename(f, '.pgm');
   preds[name] = read.value || {};          // {} = abstained

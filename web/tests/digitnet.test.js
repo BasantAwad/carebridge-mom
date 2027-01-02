@@ -197,7 +197,7 @@ test('the learned stage refuses a glucose reading when the screen asked for suga
 
 // ---- what the meter is, and therefore what it can say ---------------------------------------------------------
 
-import { GLM74, HEM7120E, GENERIC, modelFor, modelRefusal } from '../src/vision/models.js';
+import { GLM74, HEM7120E, GENERIC, modelFor, modelRefusal, decideUnit } from '../src/vision/models.js';
 
 test('the two meters this family owns are known by the names people use for them', () => {
   assert.equal(modelFor('GLM-74'), GLM74);
@@ -241,4 +241,18 @@ test('a known model caps how many cells the reader will try to place', () => {
   const lines = readDisplay(g, w, h, { reader: 'hybrid', model: 'GLM-74' }).lines;
   for (const l of lines) assert.ok(l.digits <= 3, `a GLM-74 cannot show ${l.digits} digits: ${l.text}`);
   assert.ok(readDisplay(g, w, h, { reader: 'hybrid', model: 'generic' }).lines.every(l => l.digits <= 4));
+});
+
+test('the unit is decided before the number is reported, and an undecidable unit refuses', () => {
+  const line = t => ({ text: t, value: Number(t), digits: String(t).replace(/\D/g, '').length, decimal: t.includes('.') });
+  assert.deepEqual(decideUnit(GLM74, line('404')), { unit: 'mg/dL', reason: null });
+  assert.deepEqual(decideUnit(GLM74, line('5.6')), { unit: 'mmol/L', reason: null });
+  assert.deepEqual(decideUnit(GLM74, line('33.3')), { unit: 'mmol/L', reason: null });
+  // a whole number outside 20-600 is not something this meter prints, so it is not forced into mg/dL
+  assert.equal(decideUnit(GLM74, line('1040')).unit, null);
+  assert.equal(decideUnit(GLM74, line('7')).unit, null);
+  // a dot outside the mmol/L range is refused rather than converted
+  assert.equal(decideUnit(GLM74, line('56.7')).unit, null);
+  assert.equal(decideUnit(GENERIC, line('404')).unit, null);      // an unknown meter has no unit to decide
+  assert.equal(decideUnit(HEM7120E, line('117')).unit, null);
 });

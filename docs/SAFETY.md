@@ -52,6 +52,17 @@ This is already done for the confirm step of a CRITICAL reading (`web/src/app.js
 confirmed are shown back with the photo she took, because she is the check on the number and cannot be that check on a
 number she cannot see next to the display it came from. A reading that came from a photo is never shown without it.
 
+**5.3 A state on the display is recorded, never interpreted.** A meter can show `Lo`, `Hi`, a ketone flag or an error
+code instead of a number. When it does, the app records that the display showed it and nothing else: it does not say
+what the value is, does not say what it means, and does not turn it into advice. What `Lo` or the ketone flag means for
+this person is for the family and the doctor (the thresholds behind them are not published for the GLM-74 - see
+`docs/eval/mom-meters/devices.md`).
+
+**5.4 A unit is decided, never assumed.** The GLM-74 shows mg/dL or mmol/L, and the same digits mean very different
+things in the two: 5.6 mmol/L is 101 mg/dL, so assuming the wrong one is a factor-of-eighteen error that would be
+believed. The unit printed on the display is the only reliable signal; where it cannot be read, the reading is refused
+rather than assumed to be mg/dL (`decideUnit()` in `web/src/vision/models.js`).
+
 **5.2 The app never computes, suggests or adjusts a dose.** It reads a display and logs the reading. It does not turn
 a glucose value into insulin units, a sliding scale, a correction or a "take one more", and it does not suggest a
 medication change because of a reading. Dose times and amounts are entered by the caregiver and never derived from a

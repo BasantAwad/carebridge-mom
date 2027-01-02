@@ -67,6 +67,8 @@ function glucose(lines) {
       read: { value: main.value, unit: 'mmol/L' }, conf: main.conf, raw: main.text };
   }
   if (!inRange(main.value, BOUNDS.glucose_mgdl)) return null;
+  // A whole number is mg/dL *because the dot is the only thing that says otherwise*, and that assumption is checked
+  // against the model's published range by decideUnit() in models.js before the value is ever reported.
   return { kind: 'G', glucose: main.value, unit: 'mg/dL', conf: main.conf, raw: main.text };
 }
 
