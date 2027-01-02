@@ -40,7 +40,14 @@ Status legend: ✅ done in scaffold · ⬜ todo
 ## Phase 3 — Optional AI (only after P3-0 passes)
 - ✅ **Online medicine lookup** (server downloads/caches the CC0 `karem505/egyptian-drug-database` CSV; search-as-you-type in both add-medication screens; caregiver "same ingredient + same strength" list; prices dropped; Arabic names flagged as transliterations; silent fallback to free text when offline) · ✅ `tools/seed_medications.py` loads an initial list from a git-ignored local file (no schedules)
 - ✅ **P3-0 scoring harness** (`tools/eval_ocr.py`, tested; reports exact-match, abstain rate and *confident-error* rate, fails on any confident error by default; label template in `docs/eval/`) · ⬜ **P3-0 data**: ≥ 30 real photos (prescriptions, Omron M2 LCD, GLM-74 LCD) + ≥ 30 Egyptian-Arabic voice clips with ground truth; define pass bars (e.g. LCD digits exact-match ≥ 95% after HITL) *before* choosing models.
-- ⬜ Vision OCR → HITL confirm screen (Ollama + Qwen2.5-VL or PaddleOCR; compare)
+- 🔶 **P3-1 meter display reader** — seven-segment decoder on the phone (`web/src/vision/`), panel finding, field
+  assignment by the form's kind, abstention below 0.85, harness in `tools/vision/`. Measured 2027-01-02: 3/3 exact on
+  clean displays, 9/20 on mild simulated captures (all five glucose meters exact, no wrong numbers), 2/40 on
+  heavy ones, 0/4 on real photographs (see `docs/eval/README.md`).
+  **Not wired into the reading screen and not to be wired in until it reads real photos.** ⬜ the family's own photos
+  as the test set. ADR-013.
+- ⬜ Medication box reader (name + strength) — needs real text recognition; own ADR, own measured numbers, and an
+  explicit per-photo choice if it has to leave the phone.
 - ⬜ Voice: faster-whisper STT → intent router (regex first) → **template** answers from DB; Piper TTS. This is the only privacy-compliant way back to a voice assistant on her phone (ADR-012): the audio would go to the owner's own server, not to Apple, and the consent text has to say so before it ships
 - ⬜ LLM only for intent classification into a closed set of tools; response text from templates
 

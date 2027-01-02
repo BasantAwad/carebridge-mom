@@ -137,3 +137,29 @@ The home screen had «اسأل المساعد الصوتي» with «قريبًا
   none of them lies.
 - **Sources.** caniuse.com/speech-recognition (Safari on iOS 14.5–27.3 partial; note on home-screen apps and Siri);
   bugs.webkit.org 225298 and 321436; MDN/WebKit behaviour for `capture` and file inputs on iOS.
+
+## ADR-013 — Reading a meter display on the phone, and what it is allowed to say
+
+The owner asked for the camera to read the meter and the medicine box (P3-1). This records the meter half: how it is
+read, what it may do with what it reads, and what has been measured.
+
+- **On the phone, with no model and no network.** The reader is seven-segment decoding, not OCR: an LCD draws its
+  digits from seven bars, so a digit can be *checked* against those bars instead of guessed. It is plain arithmetic
+  over a canvas `ImageData` (`web/src/vision/seven.js`), so the photo never leaves the phone and there is no new
+  dependency, no download, and no CDN (ADR-001, AGENTS.md 2).
+- **It is built to abstain.** Every digit carries a score; one doubtful digit drops the whole number; a number outside
+  the physiological bounds in `shared/thresholds.default.json` is refused; and the form's kind (ضغط / سكر) decides
+  which fields may be filled, so a systolic can never be offered as a glucose value. SAFETY.md 5 is unchanged: nothing
+  is written to the record until she has seen the number and confirmed it.
+- **The panel is found before the digits.** A photo of a meter is not a document scan: the display has to be located,
+  and the threshold that separates bars from glass taken from the glass itself, or a dark meter on a white table is
+  split into "meter" and "table" and the digits are lost.
+- **Measured, not claimed.** `tools/vision/` runs the shipped decoder over a folder of photos and scores it with the
+  P3-0 harness: exact match, abstain rate and confident-error rate. The numbers and their caveats are in
+  `docs/eval/README.md`. On 2027-01-02 the reader was exact on 3 of 3 clean displays, exact on 9 of 20 mildly degraded simulated captures
+  (all five glucose meters among them, with no wrong numbers), abstained on 36 of 40 heavily degraded ones, and read
+  none of the 4 real photographs available. It is **not** wired into the reading screen yet, because
+  a reader that cannot read a real photo would only take her time.
+- **The box is a different problem.** Reading a name and a strength off packaging needs real text recognition, which is
+  a model and a download. That is not decided here; it will need its own ADR and its own measured numbers, and if it
+  needs the owner's server the photo must be an explicit choice she makes per photo.
