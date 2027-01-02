@@ -66,6 +66,10 @@ export const T = {
   photoTake: 'صوّر', photoFromLibrary: 'من الصور', photoRetake: 'صوّر تاني', photoRemove: 'امسح الصورة', photoAlt: 'صورة',
   photoStaysLocal: 'الصورة بتتخزن على التليفون بس. مش بتتبعت للسيرفر ولا لأي حد، ومفيش حاجة بتتقري منها.',
   photoNotSaved: 'القياس اتسجل، بس الصورة ما اتخزنتش', close: 'اقفل',
+  // The camera on the home screen, beside «تسجيل قياس»: same reading, photo first (ADR-015).
+  photoTile: 'صوّر القياس',
+  // A box left empty is named, instead of calling the whole reading impossible (ADR-015).
+  missingField: { sys: 'اكتبي الضغط العالي الأول', dia: 'اكتبي الضغط الواطي الأول', glu: 'اكتبي السكر الأول' },
   // The morning line (docs/DECISIONS.md ADR-009). The line itself is in shared/greetings.json, not here: the
   // server sends the same words, so the bank has to be readable from both languages.
   greetTitle: 'رسالة الصبح',

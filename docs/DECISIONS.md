@@ -168,6 +168,23 @@ that itself, and can fix it itself.
 - **It cannot rescue a phone whose build predates the button.** That one has to be cleared once by hand (Safari →
   website data) or reinstalled. From this deploy on, the `sw.js` stamp makes updates land without anyone pressing
   anything.
+
+## ADR-015 — The reading boxes: an empty box is not a zero, and Arabic digits are digits
+She entered 107/79 with a pulse of 85 and got «القراءة دي مش منطقية». Reproduced on 2027-01-02, and it was two bugs
+behind one message:
+- **Her numbers were fine.** Typed as ASCII, 107/79 saves and reads NORMAL. The guard never rejected that reading.
+- **An empty box was `Number('') = 0`**, and 0 is outside every physiological range, so a half-filled form blamed the
+  reading. It now names the box that is empty («اكتبي الضغط الواطي الأول») and focuses it; only a genuinely impossible
+  number gets the implausible message.
+- **The likely culprit is the keypad.** An Arabic keyboard types ٠١٢٣٤٥٦٧٨٩, and `<input type="number">` silently drops
+  them: on the phone the form looked filled and the app received nothing, which produced the same message. The boxes
+  are `type="text" inputmode="numeric"` now and `web/src/reading-input.js` converts Arabic-Indic and Persian digits
+  (and the separators a phone keyboard inserts) into a number. A character that is not a digit leaves the box empty
+  rather than making a silently wrong value ('1O7' is not 17).
+- **The camera tile.** «صوّر القياس» sits beside «تسجيل قياس»: the tap itself opens the camera (iOS only opens it from a
+  real gesture, so the tile calls into the reading screen synchronously), the shot lands on the form with the photo
+  already attached, and she types what the meter shows. Nothing is read out of the picture. «إضافة فيتامين أو دوا» went
+  full width so the two reading tiles can share a row and the grid keeps no gap.
   bugs.webkit.org 225298 and 321436; MDN/WebKit behaviour for `capture` and file inputs on iOS.
 
 ## ADR-013 — Reading a meter display on the phone, and what it is allowed to say

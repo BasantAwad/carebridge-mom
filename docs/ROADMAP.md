@@ -29,6 +29,8 @@ Status legend: ✅ done in scaffold · ⬜ todo
 - ✅ **P1-14 The voice tile removed** — the recogniser available to a page is the system's, and the privacy promise decides it (ADR-012; the platform claim in that ADR is corrected in ADR-014) · superseded by **P3-2**, which brings it back through the owner's server
 - ✅ **Extras added**: stale-phone alert (dead-man's switch), read-aloud via device TTS (`speechSynthesis`), tap chime + vibration, printable doctor summary, `/v1/summary` with 14-vs-14 trajectory (heuristic)
 - ✅ **P1-15 Build stamp + «تحديث التطبيق»** — الإعدادات → حالة التطبيق shows the commit and build time the deploy wrote (never a typed string) and offers a button that drops the cached shell and reloads; the deploy stamps `sw.js` so a new shell installs on its own (ADR-013) · ⬜ not yet pressed on her iPhone
+- ✅ **P1-16 A camera tile on the home screen** — «صوّر القياس» opens the camera on the tap itself and lands on the reading form with the photo attached; nothing is guessed from the picture (ADR-015) · ⬜ not yet tapped on her iPhone
+- ✅ **P1-17 The reading boxes** — an empty box says which one is empty instead of «القراءة دي مش منطقية», and an Arabic keypad's ٠-٩ are read as digits (`web/src/reading-input.js`, tested) (ADR-015)
 
 ## Phase 2 — Safety depth
 - ✅ Catalog **search engine** (Arabic/English, normalised, ranked) + add-med suggestions · ⬜ Arabizi · ⬜ real catalog data (`shared/drug_catalog.seed.json` ships empty; needs `source`+`retrieved_on`+verified licence)

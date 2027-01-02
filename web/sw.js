@@ -8,7 +8,7 @@ const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'thresh
   'src/dom.js', 'src/icons.js', 'src/theme.js', 'src/ui-logic.js', 'src/caregiver.js', 'src/db.js', 'src/guard.js', 'src/i18n.js', 'src/push.js',
   'src/greeting.js', 'src/greeting-logic.js',
   'src/speech.js', 'src/sync.js', 'src/thresholds.js', 'src/util.js', 'src/chart.js', 'src/rejected.js', 'src/diagnostics.js', 'src/drugs.js', 'src/readings.js',
-  'src/caregiver-phone.js', 'src/photo.js', 'src/voice.js', 'src/build.js', 'src/build-info.js'];
+  'src/caregiver-phone.js', 'src/photo.js', 'src/voice.js', 'src/build.js', 'src/build-info.js', 'src/reading-input.js'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(

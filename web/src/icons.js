@@ -5,6 +5,7 @@ const P = {
   pulse: '<polyline points="2,12 7,12 10,5 14,19 17,12 22,12"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  camera: '<path d="M3.5 8.5h3.2l1.8-2.5h7l1.8 2.5h3.2v11h-17z"/><circle cx="12" cy="13.6" r="3.4"/>',
   alert: '<path d="M12 3.5L21.5 20h-19z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.3" r=".6" fill="currentColor"/>',
   check: '<polyline points="5,13 10,18 19,7"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',

@@ -13,6 +13,7 @@ import { NOTIFY_SNOOZE_DAYS, dismissedKeys, dismissSlot, dueAlarm, shouldAskNoti
 import { alarmOverlay, startAlarm, stopAlarm } from './alarm.js';
 import { installAudioUnlock } from './audio.js';
 import { glucoseContextValid } from './util.js';
+import { missingFields, parseField } from './reading-input.js';
 import { searchCatalog } from './catalog.js';
 import { drugSuggester } from './drugs.js';
 import { classifyBP, classifyGlucose } from './thresholds.js';
@@ -196,8 +197,10 @@ async function home() {
     notifyCard(slots),
     h('div', { className: 'tiles' },
       tile('pill', T.dueNow, dueScreen, 'primary wide'),
-      tile('plus', T.addMed, () => addMedScreen()),
+      tile('plus', T.addMed, () => addMedScreen(), 'wide'),
+      // the two ways to record a reading, side by side: the camera fills the half-tile row and leaves no gap
       tile('pulse', T.logReading, readingScreen),
+      cameraTile(),
       voiceTile(),
       callTile(),
       sosTile()),
@@ -260,11 +263,22 @@ async function dueScreen() {
   show(h('div', { className: 'header' }, h('h1', { textContent: T.dueNow })), ...(cards.length ? cards : [emptyCard(T.emptyTitle, T.emptyHint)]), btn(T.back, home));
 }
 
+/** Digits as text, not type="number": an Arabic keypad types ٠١٢٣٤٥٦٧٨٩ and a number box silently drops them, so a
+ *  reading that looked filled arrived as nothing (ADR-015). reading-input.js turns whatever she types into a number. */
 function numberField(label, id) {
-  return h('label', {}, label, h('input', { id, type: 'number', inputMode: 'numeric', pattern: '[0-9]*' }));
+  const input = h('input', { id, type: 'text', inputMode: 'numeric', autocomplete: 'off', dir: 'ltr' });
+  input.setAttribute('pattern', '[0-9٠-٩۰-۹]*');
+  return h('label', {}, label, input);
 }
 
-function readingScreen() {
+/** The camera on the home screen: the tap itself opens the camera — iOS only opens it from a real gesture, so this
+ *  handler must call into the reading screen synchronously — and the shot lands on the reading form with the photo
+ *  already attached. It never guesses a value: she types what the meter shows, exactly as on the reading screen. */
+function cameraTile() {
+  return tile('camera', T.photoTile, () => readingScreen({ openCamera: true }));
+}
+
+function readingScreen(opts = {}) {
   const kind = h('select', { id: 'kind' }, h('option', { value: 'BP', textContent: T.bp }), h('option', { value: 'G', textContent: T.sugar }));
   const ctx = h('select', { id: 'ctx' }, h('option', { value: '', textContent: T.chooseContext }), h('option', { value: 'FASTING', textContent: T.fasting }),
     h('option', { value: 'AFTER_MEAL_2H', textContent: T.afterMeal }), h('option', { value: 'UNKNOWN', textContent: T.unknownCtx }));
@@ -274,17 +288,27 @@ function readingScreen() {
   const save = async (confirmed = false) => {
     if (!thresholds) await loadThresholds();               // the bundled copy may just not have loaded yet
     if (!thresholds) { msg.textContent = T.notSaved; return; }   // say it was NOT saved; never "will be sent later"
-    const v = id => Number(document.getElementById(id).value);
+    const v = id => parseField(document.getElementById(id)?.value);
     const isBP = kind.value === 'BP';
+    const sys = v('sys'), dia = v('dia'), pulse = v('pulse'), glu = v('glu');
+    // A blank box is not a zero. Name the box that is still empty, and keep the "not logical" message for a number
+    // that really is impossible: this is the bug that blamed her good 107/79 reading (ADR-015).
+    const missing = missingFields({ kind: kind.value, sys, dia, glu });
+    if (missing.length) {
+      msg.className = 'msg warn';
+      msg.textContent = T.missingField[missing[0]];
+      document.getElementById(missing[0])?.focus();
+      return;
+    }
     if (!isBP && !glucoseContextValid(ctx.value)) { msg.textContent = T.chooseContext; return; } // SAFETY.md 2.1
-    const sev = isBP ? classifyBP(v('sys'), v('dia'), thresholds) : classifyGlucose(v('glu'), ctx.value, thresholds);
+    const sev = isBP ? classifyBP(sys, dia, thresholds) : classifyGlucose(glu, ctx.value, thresholds);
     if (sev === 'INVALID') { msg.textContent = T.invalidReading; return; } // never auto-log implausible values
     if (sev.startsWith('CRITICAL') && !confirmed) { // neutral double-check only; no clinical advice (needs physician sign-off)
       msg.className = 'msg'; msg.textContent = T.confirmReading;
       // SAFETY.md 5: the numbers she is being asked to confirm are shown back to her, and the photo she took of the
       // meter is shown beside them. She is the check on the number, and she cannot be that check on a number she
       // cannot see next to the display it came from. No advice, no interpretation: the same digits, and the picture.
-      const shown = isBP ? `${v('sys')} / ${v('dia')}${v('pulse') ? ` · ${v('pulse')}` : ''}` : `${v('glu')}`;
+      const shown = isBP ? `${sys} / ${dia}${pulse ? ` · ${pulse}` : ''}` : `${glu}`;
       const check = h('div', { className: 'confirm-check' }, h('p', { className: 'confirm-values', textContent: shown }));
       const shot = photo.shot();
       if (shot) check.append(photoThumb({ blob: shot.blob, taken_at_utc: shot.taken_at_utc }, { onClick: () => photoViewer(shot, {}) }));
@@ -294,9 +318,9 @@ function readingScreen() {
     box.replaceChildren();
     const id = uuid();
     await writeAndQueue('measurements', isBP
-      ? { id, metric_type: 'BLOOD_PRESSURE', primary_value: v('sys'), secondary_value: v('dia'), pulse_bpm: v('pulse') || null,
+      ? { id, metric_type: 'BLOOD_PRESSURE', primary_value: sys, secondary_value: dia, pulse_bpm: pulse,
           unit: 'mmHg', capture_method: 'MANUAL', measured_at_utc: new Date().toISOString() }
-      : { id, metric_type: 'BLOOD_GLUCOSE', primary_value: v('glu'), unit: 'mg/dL', meal_context: ctx.value,
+      : { id, metric_type: 'BLOOD_GLUCOSE', primary_value: glu, unit: 'mg/dL', meal_context: ctx.value,
           capture_method: 'MANUAL', measured_at_utc: new Date().toISOString() }, 'health_measurement');
     // The photo belongs to the reading it was taken for. It is stored after the numbers, so a photo that fails
     // never costs her the reading; the photo itself never leaves the phone (ADR-011).
@@ -318,6 +342,8 @@ function readingScreen() {
     } catch { /* offline: leave the heading alone */ }
   };
   show(h('h1', { textContent: T.logReading }), kind, bpBox, gBox, photo.el, btn(T.save, () => save(false), 'green'), msg, box, history, btn(T.back, home));
+  // Still inside the tap that got here: the camera only opens from a real gesture (docs/DECISIONS.md ADR-015).
+  if (opts && opts.openCamera === true) photo.open();
   fillHistory();
 }
 

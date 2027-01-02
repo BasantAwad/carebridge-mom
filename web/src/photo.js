@@ -148,5 +148,7 @@ export function photoField({ label = T.photoTake, guide = false } = {}) {
     el.replaceChildren(head, row, h('p', { className: 'small-note', textContent: T.photoStaysLocal }), cam, lib);
   }
   render();
-  return { el, shot: () => pending, clear: () => { pending = null; render(); } };
+  // open(): the caller opens the camera itself, inside the tap that brought her here (iOS ignores a click() that
+  // arrives after an await or a re-render).
+  return { el, shot: () => pending, clear: () => { pending = null; render(); }, open: () => cam.click() };
 }
