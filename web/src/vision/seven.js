@@ -14,7 +14,7 @@
 // against the ten templates. Digits are found from the bars rather than from merged blobs because a blob merge breaks
 // the moment the light is wrong: one radius too large welds a digit to the bezel, one too small splits it in three.
 
-import { inkResponseRadii, cellFeature, classify, percentile, MIN_SPREAD } from './digitnet.js';
+import { inkResponse, inkResponseRadii, cellFeature, classify, percentile, MIN_SPREAD } from './digitnet.js';
 import WEIGHTS from './digit_weights.js';
 
 /** Which bars are lit for each digit: a top, b top-right, c bottom-right, d bottom, e bottom-left, f top-left, g middle. */
@@ -303,6 +303,25 @@ export function scoreCell(s, W, H, x0, y0, cw, ch) {
   return { ...best, margin: scores[0].score - scores[1].score, fill, cell: { x0, y0, x1: x0 + cw - 1, y1: y0 + ch - 1, w: cw, h: ch }, bars: d };
 }
 
+/**
+ * The same question as scoreCell - what digit is in this cell - answered by the classifier instead of by the bars.
+ *
+ * This is the swap the learned stage was meant to be: the cell grid, the panel, the rotation and the shear all stay
+ * exactly as they are, because those are the parts that already work on a simulated capture; only the last step, "which
+ * digit is written here", changes. `score` is the classifier's probability, so it means the same thing to readBand as
+ * the template score did: under DIGIT_MIN_CONF the digit is not a digit.
+ */
+export function scoreCellLearned(R, w, h, x0, y0, cw, ch, weights) {
+  const box = { x0, y0, x1: x0 + cw - 1, y1: y0 + ch - 1 };
+  const r = classify(cellFeature(R, w, h, box), weights);
+  return {
+    digit: r.label === 'unsure' ? null : r.label,
+    score: r.label === 'unsure' ? 0 : r.prob,
+    margin: r.margin,
+    cell: { x0, y0, x1: box.x1, y1: box.y1, w: cw, h: ch },
+  };
+}
+
 /** Which bars of a cell are lit, as densities. */
 export function barDensities(mask, w, cell) {
   const s = maskIntegral(mask, w, cell.y1 + 2);
@@ -322,11 +341,12 @@ export function barDensities(mask, w, cell) {
  * arrangement that reads best. That also places a "1" correctly, which is a single stroke in the right third of a
  * cell: a method that starts cells where the ink starts would leave it out of the number entirely.
  */
-export function segmentBand(mask, w, band, span) {
+export function segmentBand(mask, w, band, span, opts = {}) {
   const ch = band.h;
   const cw = Math.max(6, Math.round(CELL_ASPECT * ch));
   const s = maskIntegral(mask, w, band.y1 + 2);
   const W = w + 1, H = band.y1 + 3;
+  const learned = !!(opts.weights && opts.R);
   let best = null, bestScore = -Infinity;
   // The digits start at the first tall column of ink - but a "1" is one stroke at the right edge of its cell, so the
   // cell that holds it starts up to a cell before the ink does. Both the pitch and that lead-in are searched.
@@ -338,7 +358,19 @@ export function segmentBand(mask, w, band, span) {
       const n = Math.max(1, Math.ceil((span.x1 - start + 1) / pitch));
       if (n > 8 || start + (n - 1) * pitch + cw > w) continue;
       const cells = [];
-      for (let k = 0; k < n; k++) cells.push(scoreCell(s, W, H, Math.round(start + k * pitch), band.y0, cw, ch));
+      for (let k = 0; k < n; k++) {
+        const cx0 = Math.round(start + k * pitch);
+        const cell = learned
+          ? scoreCellLearned(opts.R, w, band.y1 + 1, cx0, band.y0, cw, ch, opts.weights)
+          : scoreCell(s, W, H, cx0, band.y0, cw, ch);
+        cell.fill = share(s, W, H, cx0, band.y0, cx0 + cw - 1, band.y0 + ch - 1);
+        cells.push(cell);
+      }
+      // A cell that holds half of each of two digits makes the number *shorter*, which is the wrong answer that gets
+      // believed. A pitch that does that cannot leave an empty column at the boundary between two cells, so ask for
+      // one: a gap of near-empty ink between every pair of neighbouring cells. This is the test the pitch search was
+      // missing - covering the ink is not enough, because one and a half glyphs per cell covers it too.
+      if (learned && !gapsClean(s, W, H, cells, band)) continue;
       // Each cell scores by how far it clears the confidence floor, so a layout is not made better by adding a
       // doubtful digit at the end of the number.
       const total = cells.reduce((a, c) => a + (c.score - DIGIT_MIN_CONF), 0);
@@ -348,9 +380,27 @@ export function segmentBand(mask, w, band, span) {
   return best || [];
 }
 
+/**
+ * Is there a gap of near-empty ink between every pair of neighbouring cells?
+ *
+ * Every seven-segment display draws its digits at one pitch and leaves glass between them. A layout whose boundary
+ * between two cells runs through a glyph has no such gap, and that layout is the one that reads a three-digit number as
+ * a two-digit one.
+ */
+function gapsClean(s, W, H, cells, band) {
+  for (let k = 0; k + 1 < cells.length; k++) {
+    const x0 = cells[k].cell.x1 + 1, x1 = cells[k + 1].cell.x0 - 1;
+    if (x1 < x0) return false;                                  // cells touching: no glass between the digits at all
+    const strip = share(s, W, H, x0, band.y0, x1, band.y1);
+    const fill = Math.min(cells[k].fill ?? 1, cells[k + 1].fill ?? 1);
+    if (strip > Math.max(0.12, 0.45 * fill)) return false;
+  }
+  return true;
+}
+
 /** A band -> the number written in it, or null when any digit of it is doubtful. */
-export function readBand(mask, w, band, parts) {
-  const cells = segmentBand(mask, w, band, parts);
+export function readBand(mask, w, band, parts, opts = {}) {
+  const cells = segmentBand(mask, w, band, parts, opts);
   if (!cells.length) return null;
   let text = '', conf = 1, digits = 0;
   for (const c of cells) {
@@ -408,8 +458,8 @@ function digitSpan(mask, w, band, cw = 0) {
   return { x0, x1, y0: top, y1: bottom, h: bottom - top + 1 };
 }
 
-/** Every number one mask contains. */
-export function readAt(mask, w, h) {
+/** Every number one mask contains. With `weights` and `gray` given, each cell is judged by the classifier. */
+export function readAt(mask, w, h, opts = {}) {
   const ink = inkBlobs(blobs(mask, w, h), w, h);
   const lines = [];
   const queue = [...bands(mask, w, h)];
@@ -453,7 +503,8 @@ export function readAt(mask, w, h) {
     const dots = ink.filter(b => b.cy >= band.y0 && b.cy <= band.y1 && b.h < 0.32 * band.h
       && b.x0 >= g.x0 && b.x1 <= g.x1 && b.w < 0.32 * band.h);
     const digitBand = { y0: g.y0, y1: g.y1, h: g.h };
-    const line = readBand(mask, w, digitBand, { x0: g.x0, x1: g.x1, dots });
+    const R = opts.weights && opts.gray ? inkResponse(opts.gray, w, h, digitBand.h) : null;
+    const line = readBand(mask, w, digitBand, { x0: g.x0, x1: g.x1, dots }, { weights: opts.weights, R, floor: opts.floor });
     if (line) lines.push(line);
   }
   return { lines };
@@ -475,7 +526,7 @@ export function rotateQuarter(gray, w, h, times = 1) {
  * pass is tried first and a quarter turn each way only if that finds nothing worth having.
  * Returns {lines, quality, rotated} with the numbers largest-and-highest first.
  */
-export function readDisplayTemplate(gray, w, h, { enough = 3.4, accept = lines => (lines.length ? 1 : 0) } = {}) {
+export function readDisplayTemplate(gray, w, h, { enough = 3.4, accept = lines => (lines.length ? 1 : 0), weights = null } = {}) {
   // `accept` lets the caller say what a good reading looks like (the parser knows that 888 is not a blood pressure),
   // so a confident but impossible answer from one polarity cannot beat a plausible one from the other.
   const score = lines => accept(lines) * lines.reduce((s, l) => s + l.conf * Math.min(l.digits, 4), 0);
@@ -492,14 +543,15 @@ export function readDisplayTemplate(gray, w, h, { enough = 3.4, accept = lines =
     const view = panel ? crop(img.gray, img.w, panel) : img;
     const [t1, t2] = threeTone(view.gray, view.w, view.h);
     for (const [dark, t] of [[true, t1], [false, t2]]) {
-      const lines = readAt(toneMask(view.gray, view.w, view.h, { dark, t }), view.w, view.h).lines;
+      const lines = readAt(toneMask(view.gray, view.w, view.h, { dark, t }), view.w, view.h,
+        weights ? { weights, gray: view.gray } : {}).lines;
       const quality = score(lines);
       if (quality > best.quality) best = { lines, quality, rotated: deg, dark, panel };
       if (best.quality >= enough) break;
     }
     if (best.quality >= enough) break;
   }
-  return { lines: best.lines.sort((a, b) => b.h - a.h || a.y0 - b.y0), quality: round(best.quality), rotated: best.rotated, dark: best.dark, panel: best.panel };
+  return { lines: best.lines.sort((a, b) => b.h - a.h || a.y0 - b.y0), quality: round(best.quality), rotated: best.rotated, dark: best.dark, panel: best.panel, reader: weights ? 'hybrid' : 'template' };
 }
 
 
@@ -778,5 +830,9 @@ export function readDisplayLearned(gray, w, h, { weights = WEIGHTS, floor = LEAR
  */
 export function readDisplay(gray, w, h, opts = {}) {
   const { reader = 'template', ...rest } = opts;
-  return reader === 'learned' ? readDisplayLearned(gray, w, h, rest) : readDisplayTemplate(gray, w, h, rest);
+  if (reader === 'learned') return readDisplayLearned(gray, w, h, rest);
+  // 'hybrid' is the grid decoder's front end with the classifier scoring each cell: the layout that already works on
+  // a simulated capture, and the digit judgement that does not need the bars to be exactly where they were assumed.
+  if (reader === 'hybrid') return readDisplayTemplate(gray, w, h, { ...rest, weights: rest.weights || WEIGHTS });
+  return readDisplayTemplate(gray, w, h, rest);
 }

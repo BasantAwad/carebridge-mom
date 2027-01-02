@@ -83,3 +83,28 @@ confident wrong number on a real photograph (61 for a display reading 10) and th
 `docs/eval/mom-meters/README.md` records the build, the numbers and what still fails, and the reasons are not
 parameter tuning: the classifier's own accept rate at the 0.85 floor is 43% on a held-out split of its own training
 distribution, and a cell holding two half digits is the mistake it makes.
+
+## The grid front end with the classifier scoring the cells (`--reader hybrid`)
+
+`--reader hybrid` keeps everything about the grid decoder that works on a simulated capture - the panel, the rotation,
+the shear, the searched pitch, the cell grid - and swaps only the last step: a cell is judged by the learned classifier
+instead of by which of seven bars are lit. It also refuses a layout whose cells have no near-empty column between them,
+which is the shape a pitch that puts a glyph and a half in every cell takes.
+
+Measured with the form's kind known, which is how the app runs (the screen already asks ضغط or سكر):
+
+| set | reader | read | exact | abstained | confident errors |
+| --- | --- | --- | --- | --- | --- |
+| mild simulation, 20 | grid | 11 | 9 | 9 | 0 |
+| mild simulation, 20 | hybrid | 14 | 9 | 6 | **2** |
+| her mother's photographs, 8 | grid | 0 | 0 | 8 | 0 |
+| her mother's photographs, 8 | hybrid | 0 | 0 | 8 | 0 |
+
+The classifier buys recall on the simulated set and costs safety on it: same number exact, two numbers wrong that the
+grid decoder refused. The two are a monitor whose three rows collapsed into one line, so the pulse was offered as a
+glucose value, and a three-digit glucose reading read as a two-digit one. Neither is a threshold problem; both are the
+cell layout. **It is not switched on either**, and `readDisplay()` still defaults to the grid decoder.
+
+**A mmol/L meter is not supported by any of these readers yet.** None of them reads the decimal point, and a missed dot
+turns 1.5 into 15 - a wrong number by another route. The grid decoder has a dot rule; the learned stage does not, and
+the hybrid inherits the grid decoder's. Until the dot is measured, a meter set to mmol/L must not be read by this code.
