@@ -1,4 +1,4 @@
 {
-  "_comment": "Defaults for this deployment of the installed app. Nothing in this file leaves the phone. caregiver_phone is the number the red emergency tile dials: the owner's own number, so her mother never has to type it. Settings can change it on the phone (docs/DECISIONS.md ADR-010).",
-  "caregiver_phone": "+201093851893"
+  "_comment": "The emergency number is NOT in this file. It is written at deploy time from the CAREGIVER_PHONE repository secret (.github/workflows/pages.yml, docs/DECISIONS.md ADR-010), because a phone number must not live in git. Run locally and this stays empty: set the number in the app's Settings (it is stored on the phone), and the home screen will keep warning until you do.",
+  "caregiver_phone": ""
 }

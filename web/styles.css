@@ -115,6 +115,8 @@ table { width:100%; border-collapse:collapse; background:var(--card); } td { bor
 
 /* the notification question: a card she can answer, not a modal that blocks the app */
 .card.ask { border-color:var(--accent); }
+/* no emergency number: the one card that is allowed to shout, because the red tile cannot dial */
+.card.warn-card { border-color:var(--danger); } .card.warn-card h2 { color:var(--danger); }
 
 /* the morning line: a warm note from her daughter. No button and no badge on purpose, so it cannot read as a
    question or a task; the accent-soft background is the same tested pair the hero card uses (theme.test.js). */

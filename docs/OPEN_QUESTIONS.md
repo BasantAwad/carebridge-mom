@@ -16,7 +16,7 @@
 - [ ] Prescription brand names to seed (verified from the actual boxes).
 
 ## On her phone (ADR-010 / ADR-011 / ADR-012)
-- [ ] Does tapping the red tile on the **installed** app open the Phone app with +201093851893, and does iOS show its own confirm? (In Safari and from the Home Screen icon — they can differ.)
+- [ ] Does tapping the red tile on the **installed** app open the Phone app with the number from the `CAREGIVER_PHONE` secret, and does iOS show its own confirm? (In Safari and from the Home Screen icon — they can differ.)
 - [ ] Does the SOS tile still reach the server with no connection problems, and does the toast say the honest thing when it cannot?
 - [ ] Does «صوّر» open the camera **directly** from the installed app (not the Photo Library menu), and does «من الصور» show Photo Library / Take Photo / Choose File?
 - [ ] Do the photos survive a week of not opening the app (an installed Home Screen app is exempt from Safari's 7-day storage cap, but confirm), and does "Clear website data" wipe them as expected?

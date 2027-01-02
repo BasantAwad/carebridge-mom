@@ -1,5 +1,5 @@
 // App-shell cache: the UI opens with no network. API calls are NEVER cached (health data freshness).
-const CACHE = 'cbm-shell-v11';
+const CACHE = 'cbm-shell-v12';
 // Her own choices, kept across shell upgrades: the morning line's on/off lives here so a pushed greeting can be
 // stopped on the phone itself, without waiting for the server to hear about it.
 const PREFS = 'cbm-prefs';
@@ -16,6 +16,9 @@ self.addEventListener('activate', e => e.waitUntil(
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return; // backend calls go straight to network
+  // config.json carries the emergency number and is written at deploy time (ADR-010): a cached copy would keep an
+  // old number for as long as the shell cache lives, so it is network first, with the cached copy only offline.
+  if (u.pathname.endsWith('/config.json')) { e.respondWith(fetch(e.request).catch(() => caches.match(e.request))); return; }
   e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request)));
 });
 

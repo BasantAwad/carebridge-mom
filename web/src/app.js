@@ -140,7 +140,7 @@ function callTile() {
     icon('alert', 40),
     h('span', { className: 'tile-text' },
       h('span', { className: 'tile-label', textContent: T.emergency }),
-      // dir=ltr: inside Arabic text the bidi algorithm otherwise renders +201093851893 as 201093851893+
+      // dir=ltr: inside Arabic text the bidi algorithm otherwise moves the leading + to the end of the number
       h('span', { className: 'tile-sub', dir: 'ltr', textContent: shown })));
   a.setAttribute('aria-label', `${T.emergency} — ${shown}`);
   return a;
@@ -153,8 +153,20 @@ function sosTile() {
     chime();
     await enqueue('sos', { id: uuid() });
     const r = await flushOutbox();
-    toast(sosDelivered(r) ? T.sosSent : T.sosFailed, 8000);
+    const sent = sosDelivered(r);
+    // "call her now" is only advice she can follow when there is a number to call (ADR-010)
+    toast(sent ? T.sosSent : telHref(loadCaregiverPhone()) ? T.sosFailed : T.sosFailedNoNumber, 8000);
   }, 'sos wide');
+}
+
+/** No number, no call. Said on the home screen and not only in Settings: an emergency is the worst moment to find
+ *  out the red tile has nowhere to dial. The tile itself refuses to be a link while this shows. */
+function phoneWarning() {
+  if (telHref(loadCaregiverPhone())) return '';
+  return h('div', { className: 'card ask warn-card' },
+    h('h2', { textContent: T.cgPhoneMissingTitle }),
+    h('p', { className: 'muted', textContent: T.cgPhoneMissingBody }),
+    btn(T.cgPhoneGo, setupScreen, 'small'));
 }
 
 async function home() {
@@ -175,6 +187,7 @@ async function home() {
 
   show(
     h('div', { className: 'header' }, h('h1', { textContent: greeting(localHour(now), settings.name) }), h('p', { className: 'date', textContent: date })),
+    phoneWarning(),
     greetingCard(now),
     rejected.length ? h('button', { className: 'link warn', textContent: T.rejectedNote, onclick: () => rejectedScreen({ show, back: home }) }) : '',
     top,
@@ -352,7 +365,7 @@ function setupScreen() {
   const phone = h('input', { value: loadCaregiverPhone(), type: 'tel', inputMode: 'tel', placeholder: defaultPhone() || '+20…' });
   show(h('h1', { textContent: T.setup }),
     h('label', {}, T.cgPhone, phone, h('p', { className: 'small-note', textContent: T.cgPhoneHint })),
-    btn(T.cgPhoneReset, () => { phone.value = resetCaregiverPhone(); toast(T.cgPhoneResetDone); }, 'ghost'),
+    defaultPhone() ? btn(T.cgPhoneReset, () => { phone.value = resetCaregiverPhone(); toast(T.cgPhoneResetDone); }, 'ghost') : '',
     h('label', {}, T.serverUrl, url), h('label', {}, T.token, tok),
     btn(T.save, async () => { cfg.set(url.value.trim(), tok.value.trim()); saveCaregiverPhone(phone.value);
       await detectRole(); await pullDown(); home(); }, 'green'),

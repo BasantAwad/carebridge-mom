@@ -4,9 +4,16 @@
 
 ## 1. Frontend (free): GitHub Pages
 1. Repo → Settings → Pages → Source: **GitHub Actions**.
-2. Push to `main`; `.github/workflows/pages.yml` runs web tests, generates icons, deploys.
-3. URL will be `https://basantawad.github.io/carebridge-mom/`.
-The site contains **code only**. No patient data ever lives on GitHub.
+2. Repo → Settings → Secrets and variables → Actions → **New repository secret**: name `CAREGIVER_PHONE`, value the
+   number the red button must dial, in international form (`+20…`). This is the only place the number lives; the repo
+   carries none (ADR-010). **The deploy fails on purpose if this secret is missing** — a build whose red button cannot
+   dial is worse than no build. Changing it later means re-running the deploy (Actions → Deploy PWA → Re-run), because
+   the number is written into the app at build time.
+3. Push to `main`; `.github/workflows/pages.yml` runs web tests, generates icons, deploys.
+4. URL will be `https://basantawad.github.io/carebridge-mom/`.
+The site contains **code only**. No patient data ever lives on GitHub. Running the app locally? Leave the secret
+alone: the committed `web/config.json` is empty, the home screen will warn until a number is set in الإعدادات on that
+device, and the warning is the point.
 
 ## 2. Backend (free): your own PC/laptop
 ```bash

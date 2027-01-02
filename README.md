@@ -12,7 +12,7 @@ I built it for my mother. She is Egyptian, she reads Arabic, and she is not goin
 
 - **Due medications**, with a double-dose guard so a second tap cannot log a dose twice, and a **dose alarm** that rings when a dose's time arrives and it is not logged (see below).
 - **Blood pressure and glucose** entry, with server-side severity so the phone cannot decide alone what counts as dangerous.
-- **A red button that actually dials.** The emergency tile is a real `tel:` link to her daughter's number, so one tap opens the phone's own dialer with the number in it: no app in between, nothing to copy. The number ships as a default in `web/config.json` and is a setting on the phone (الإعدادات), so she never types it and it can be changed without touching the code.
+- **A red button that actually dials.** The emergency tile is a real `tel:` link to her daughter's number, so one tap opens the phone's own dialer with the number in it: no app in between, nothing to copy. The number is not in this repository: the deploy writes it in from the `CAREGIVER_PHONE` secret, and الإعدادات changes it on the phone. With no number set, the home screen says so in red and the tile opens Settings instead of dialling nothing.
 - **SOS**, its own separate action beside it: one tap, straight to the caregiver through the server. It only says it was delivered when the server answered; with no connection it tells her to call instead.
 - **A photo with a reading or a medication** (optional): the camera opens directly, the picture is stored with that record as a small thumbnail she can tap to see bigger, retake or remove. It stays on her phone: it is never uploaded, and nothing is read out of it (no OCR).
 - **Offline first.** Doses and readings work with no connection and queue until the phone is back. The caregiver screens need a connection and say so rather than showing an empty alert list.
@@ -52,13 +52,14 @@ window. Older doses show as overdue rather than ringing.
 
 ## The red button, the camera, and the voice tile that is not there
 
-**The call.** `tel:+201093851893` from an `<a href>`, not a button that runs JavaScript: iOS opens the Phone app from
-the link itself, in Safari and in the installed Home Screen app. iOS asks its own "call this number?" first, which is
-the phone's confirmation, not the app's. The number is `caregiver_phone` in `web/config.json` (the owner's own number,
-so her mother never has to type it), and الإعدادات shows it, changes it, and puts the default back. If the file cannot
-be read and nothing was set, the tile opens Settings and says to write the number rather than showing a link that
-dials nothing. SOS is deliberately a different tile: it reaches her daughter through the server and never pretends a
-call happened.
+**The call.** `tel:` from an `<a href>`, not a button that runs JavaScript: iOS opens the Phone app from the link
+itself, in Safari and in the installed Home Screen app. iOS asks its own "call this number?" first, which is the
+phone's confirmation, not the app's. The number never lives in this repository: the Pages deploy writes
+`web/config.json` from the `CAREGIVER_PHONE` secret and **refuses to deploy without it**, so her mother never types it
+and it is not in git. الإعدادات shows it, changes it on the phone, and puts the deploy default back. If a build runs
+with no number at all (a local server, a fork, a secret removed later), the home screen shows a red warning above
+everything else and the tile opens Settings rather than pretending to dial. SOS is deliberately a different tile: it
+reaches her daughter through the server and never pretends a call happened.
 
 **The camera.** `<input type="file" accept="image/*" capture="environment">` opens the camera app directly on iOS,
 including in the installed Home Screen app; «من الصور» beside it is a plain input for a picture she already has. The

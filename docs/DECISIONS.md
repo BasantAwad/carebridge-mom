@@ -77,25 +77,31 @@ The owner asked for small affectionate notifications in Egyptian Arabic («صب�
 ## ADR-010 — The red button dials: a `tel:` link, and the number is a setting with a shipped default
 The owner asked for her own number to be in the app so that, when her mother taps the emergency button, "it goes to
 her phone call and actually calls" (2027-01-02).
-- **Mechanism.** The emergency tile is an `<a href="tel:+201093851893">`, not a button with a handler. iOS opens the
-  Phone app from the link itself, in Safari and in the installed Home Screen app, and shows its own "call this
-  number?" before dialling. Nothing in the app can dial without that confirmation, and nothing pretends to.
+- **Mechanism.** The emergency tile is an `<a href="tel:…">`, not a button with a handler. iOS opens the Phone app
+  from the link itself, in Safari and in the installed Home Screen app, and shows its own "call this number?" before
+  dialling. Nothing in the app can dial without that confirmation, and nothing pretends to.
 - **Two traps that make `tel:` links "do nothing" on iOS, both avoided:** a child element inside the link that
   becomes its own hit target (the SVG and the label are `pointer-events:none` in `styles.css`), and a bare
   non-E.164 number beside Arabic text, which the bidi algorithm reorders (`dir="ltr"` and a grouped display form).
-- **The number is data, not code.** `web/config.json` → `caregiver_phone`, read once at startup and precached by the
-  service worker. Settings shows it, changes it per phone (`localStorage cbm_cg_phone`) and puts the default back.
-  `AGENTS.md` §2 forbids phone numbers in code, tests and fixtures; this is the owner's own number, which she already
-  publishes on her CV, LinkedIn and portfolio, it lives in a data file rather than in code, and the alternative —
-  her mother typing it, or a dead button — is worse. **Recorded as an explicit owner-requested exception.** If it
-  ever needs to leave the repo, the one line moves to a GitHub Actions secret and the deploy writes `config.json`.
+- **The number is a deploy secret, not a file.** The owner asked for it to come out of the repo (2027-01-02), so the
+  committed `web/config.json` ships `caregiver_phone: ""` and `.github/workflows/pages.yml` writes that file at deploy
+  time from the repository secret **`CAREGIVER_PHONE`**. Nothing in git carries it: not the config, not the tests, not
+  the docs — a test scans `web/` and `shared/` for an Egyptian mobile number and fails if one appears. `AGENTS.md` §2
+  now holds by construction. The value committed earlier is still in the git history; removing it from history needs
+  a rewrite, which is the owner's call, not an agent's.
+- **Two loud failures, on purpose.** A deploy with the secret unset **fails the workflow** (`::error::` and `exit 1`):
+  a build whose red button cannot dial is worse than a build that does not exist. And if a build does run with no
+  number (a local server, a fork, a secret removed later), the home screen shows a red warning card above everything
+  else and the tile becomes a button that opens Settings: she is told, on the screen she actually looks at, that the
+  red button has nowhere to dial. Settings keeps her own override on the phone, so a local install still works.
+- **The service worker does not freeze it.** `config.json` is network-first in `sw.js`, with the cached copy used only
+  when there is no network: a shell-cached number would otherwise keep an old value for the life of the cache.
+- **Unverified:** that her iPhone opens the dialer from the installed app. WebKit's iOS 7 bug (non-web schemes dead in
+  standalone mode) was fixed long ago, but it is a device test, not a code claim: `OPEN_QUESTIONS.md`.
 - **No usable number, no link.** If `config.json` cannot be read and nothing was set, the tile is a button that opens
   Settings and says to write the number: never a link that opens an empty dialer.
 - **SOS stays separate** (the owner's explicit instruction): its own tile, server-side delivery, and it only says
   "delivered" when the server answered. The two emergency actions no longer share one screen.
-- **Unverified:** that her iPhone opens the dialer from the installed app. WebKit's iOS 7 bug (non-web schemes dead in
-  standalone mode) was fixed long ago, but it is a device test, not a code claim: `OPEN_QUESTIONS.md`.
-
 ## ADR-011 — Photos stay on the phone, and nothing reads them
 Readings and medications can carry a photo (a meter display, a box). The owner asked for the camera to open directly,
 for the picture to belong to the record, and for the app to be honest about it.

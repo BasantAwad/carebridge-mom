@@ -13,6 +13,16 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - run: cd web && npm test
+      # The emergency number is a deploy secret, never a committed file (ADR-010). No secret, no deploy: a build
+      # whose red button cannot dial is worse than a build that does not exist.
+      - name: Write the emergency number from the deploy secret
+        env: { CAREGIVER_PHONE: "${{ secrets.CAREGIVER_PHONE }}" }
+        run: |
+          if [ -z "$CAREGIVER_PHONE" ]; then
+            echo "::error::CAREGIVER_PHONE is not set (Settings -> Secrets and variables -> Actions -> New repository secret). The red emergency tile would dial nothing, so this deploy is refused."
+            exit 1
+          fi
+          printf '{"caregiver_phone":"%s"}\n' "$CAREGIVER_PHONE" > web/config.json
       - run: cp shared/thresholds.default.json web/thresholds.default.json && cp shared/greetings.json web/greetings.json && cp shared/drug_catalog.seed.json web/drug_catalog.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

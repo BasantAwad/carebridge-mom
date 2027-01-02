@@ -48,8 +48,13 @@ export const T = {
   approve: 'موافقة', reject: 'رفض', ack: 'تم الاطلاع', addSchedule: 'إضافة ميعاد', stock: 'المخزون', newMed: 'إضافة دواء جديد',
   // The red tile dials her daughter (ADR-010); the SOS beside it is its own action. The number is a setting,
   // shipped as a default in config.json, so she never has to type it.
-  cgPhone: 'رقم الطوارئ (رقم بنتك)', cgPhoneHint: 'الزرار الأحمر بيتصل بالرقم ده. لو سيبته فاضي هرجع للرقم الأصلي.',
+  cgPhone: 'رقم الطوارئ (رقم بنتك)', cgPhoneHint: 'الزرار الأحمر بيتصل بالرقم ده. لازم يتكتب، وإلا الزرار مش هيتصل بحد.',
   cgPhoneReset: 'رجّع الرقم الأصلي', cgPhoneResetDone: 'رجعنا للرقم الأصلي', cgPhoneMissing: 'اكتبي رقمك في الإعدادات',
+  // No number, no call. Said on the home screen, not just in Settings, because an emergency is the worst time to
+  // discover the button has nowhere to dial.
+  cgPhoneMissingTitle: 'رقم الطوارئ مش متظبط',
+  cgPhoneMissingBody: 'الزرار الأحمر مش هيعرف يتصل بحد غير لما الرقم يتكتب في الإعدادات.',
+  cgPhoneGo: 'افتحي الإعدادات',
   // Photos on a reading or a medication (ADR-011). They stay on this phone: nothing here is uploaded, and no
   // number or drug name is ever read out of a picture.
   photoReading: 'صوّر العدّاد (اختياري)', photoMed: 'صوّر العلبة (اختياري)',
@@ -85,6 +90,8 @@ export const T = {
   takeLate: 'خدته دلوقتي', slotTaken: 'خدتي الدوا ده خلاص ✔', slotMissed: 'فات ميعاده — لسه ما خدتيهوش',
   slotSkipped: 'انتي قلتِ مش هتاخديه', skipConfirm: 'متأكدة إنك مش هتاخدي الجرعة دي؟',
   skipYes: 'أيوه، مش هاخدها', skipNo: 'لأ، رجّعيني', notYet: 'لسه ميعاده ما جاش',
-  notSaved: 'القراءة مش محفوظة — جرّبي تاني', get sosFailed() { return `التنبيه ما اتوصلش — اتصل ب${cgWord()} دلوقتي`; }, previewText: 'ده شكل الكلام بالحجم ده',
+  notSaved: 'القراءة مش محفوظة — جرّبي تاني', get sosFailed() { return `التنبيه ما اتوصلش — اتصل ب${cgWord()} دلوقتي`; },
+  // the same failure when there is no number to call: never tell her to dial a number the app does not have
+  sosFailedNoNumber: 'التنبيه ما اتوصلش — جرّبي تاني، أو اطلبي من حد جنبك يساعدك', previewText: 'ده شكل الكلام بالحجم ده',
   setup: 'الإعدادات', serverUrl: 'عنوان السيرفر', token: 'رمز الدخول',
 };
