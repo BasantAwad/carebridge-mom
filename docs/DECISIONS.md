@@ -83,17 +83,22 @@ her phone call and actually calls" (2027-01-02).
 - **Two traps that make `tel:` links "do nothing" on iOS, both avoided:** a child element inside the link that
   becomes its own hit target (the SVG and the label are `pointer-events:none` in `styles.css`), and a bare
   non-E.164 number beside Arabic text, which the bidi algorithm reorders (`dir="ltr"` and a grouped display form).
-- **The number is a deploy secret, not a file.** The owner asked for it to come out of the repo (2027-01-02), so the
-  committed `web/config.json` ships `caregiver_phone: ""` and `.github/workflows/pages.yml` writes that file at deploy
-  time from the repository secret **`CAREGIVER_PHONE`**. Nothing in git carries it: not the config, not the tests, not
-  the docs — a test scans `web/` and `shared/` for an Egyptian mobile number and fails if one appears. `AGENTS.md` §2
-  now holds by construction. The value committed earlier is still in the git history; removing it from history needs
-  a rewrite, which is the owner's call, not an agent's.
-- **Two loud failures, on purpose.** A deploy with the secret unset **fails the workflow** (`::error::` and `exit 1`):
-  a build whose red button cannot dial is worse than a build that does not exist. And if a build does run with no
-  number (a local server, a fork, a secret removed later), the home screen shows a red warning card above everything
-  else and the tile becomes a button that opens Settings: she is told, on the screen she actually looks at, that the
-  red button has nowhere to dial. Settings keeps her own override on the phone, so a local install still works.
+- **The number is never committed, and the phone owns it.** The owner asked for it to come out of the repo
+  (2027-01-02), so `web/config.json` ships `caregiver_phone: ""` and the number is typed once in الإعدادات on her
+  phone, where it is kept (`localStorage cbm_cg_phone`). Nothing in git carries it: not the config, not the tests, not
+  the docs — a test scans `web/` and `shared/` for an Egyptian mobile number and fails if one appears, and `AGENTS.md`
+  §2 now holds by construction. The value committed earlier is still in the git history; removing it from history
+  needs a rewrite, which is the owner's call, not an agent's.
+- **The deploy secret is a convenience, not a requirement.** `.github/workflows/pages.yml` writes `web/config.json`
+  from the `CAREGIVER_PHONE` repository secret **when it is set**, so nobody has to type the number on the phone. When
+  it is not set the deploy still succeeds, with an empty number and a `::warning::` in the Actions log: a workflow that
+  cannot run at all is a worse failure than an app that asks for the number once. (The PAT used for this project
+  cannot create Actions secrets — 403 — so the workflow must not depend on one existing.)
+- **A missing number is loud at runtime, never a silent dead dial.** With no number the home screen shows a red
+  warning card above everything else, the tile is a button that opens Settings rather than a `tel:` link, the Settings
+  reset chip is hidden (there is no deploy default to go back to), and the SOS failure message no longer tells her to
+  call a number the app does not have. She is told, on the screen she actually looks at, that the red button has
+  nowhere to dial.
 - **The service worker does not freeze it.** `config.json` is network-first in `sw.js`, with the cached copy used only
   when there is no network: a shell-cached number would otherwise keep an old value for the life of the cache.
 - **Unverified:** that her iPhone opens the dialer from the installed app. WebKit's iOS 7 bug (non-web schemes dead in

@@ -34,7 +34,7 @@ An offline-first, elderly-friendly medication and vital-sign companion for one p
 | F4 | Server recomputes severity; CRITICAL/WARNING → caregiver push + stored alert | ✅ |
 | F5 | Missed-dose detection after grace period, no back-fill, idempotent | ✅ |
 | F6 | Patient-added meds forced to `PENDING_CAREGIVER_REVIEW`; caregiver approve/reject | ✅ |
-| F7 | SOS: one-tap alert (CRITICAL) **and** a separate one-tap `tel:` call to the caregiver, the number shipped as a default and editable in Settings | ✅ code · ⬜ dialer on her iPhone unverified (ADR-010) |
+| F7 | SOS: one-tap alert (CRITICAL) **and** a separate one-tap `tel:` call to the caregiver, the number typed once in Settings on her phone, or written in at deploy time from an optional secret | ✅ code · ⬜ dialer on her iPhone unverified (ADR-010) |
 | F8 | Offline-first outbox, idempotent sync, rejected-event store | ✅ |
 | F9 | Reminders to mom (Web Push T+0, T+15) | ✅ implemented · ⬜ real-device verification |
 | F10 | Caregiver UI (approvals, schedules, alerts, doctor summary) | ✅ (schedule edit/delete ⬜) |

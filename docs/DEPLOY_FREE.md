@@ -4,11 +4,13 @@
 
 ## 1. Frontend (free): GitHub Pages
 1. Repo → Settings → Pages → Source: **GitHub Actions**.
-2. Repo → Settings → Secrets and variables → Actions → **New repository secret**: name `CAREGIVER_PHONE`, value the
-   number the red button must dial, in international form (`+20…`). This is the only place the number lives; the repo
-   carries none (ADR-010). **The deploy fails on purpose if this secret is missing** — a build whose red button cannot
-   dial is worse than no build. Changing it later means re-running the deploy (Actions → Deploy PWA → Re-run), because
-   the number is written into the app at build time.
+2. The emergency number (ADR-010). It is **not** in the repo. The normal way to set it: install the app on her phone,
+   open الإعدادات, type it once in «رقم الطوارئ». It is kept on that phone and the red button dials it from then on.
+   Optional: add a repository secret (Settings → Secrets and variables → Actions → New repository secret, name
+   `CAREGIVER_PHONE`, value in international form `+20…`) and the deploy writes the number into the app instead, so it
+   does not have to be typed. Without the secret the deploy still succeeds — the log shows a warning and the home
+   screen warns until the number is set. Changing it later means re-running the deploy (Actions → Deploy PWA →
+   Re-run).
 3. Push to `main`; `.github/workflows/pages.yml` runs web tests, generates icons, deploys.
 4. URL will be `https://basantawad.github.io/carebridge-mom/`.
 The site contains **code only**. No patient data ever lives on GitHub. Running the app locally? Leave the secret

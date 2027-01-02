@@ -40,11 +40,19 @@ test('no file the app ships carries a phone number', () => {
   assert.deepEqual(offenders, [], `a phone number is committed in: ${offenders.join(', ')}`);
 });
 
-test('the deploy writes the number from the secret, and refuses to deploy without it', () => {
+test('the deploy writes the number from the secret when it is set', () => {
   const wf = read('.github/workflows/pages.yml');
   assert.match(wf, /secrets\.CAREGIVER_PHONE/);
   assert.match(wf, /web\/config\.json/);
-  assert.match(wf, /exit 1/);            // missing secret = failed deploy, not a build whose red button is dead
+});
+
+test('a deploy without the secret still deploys: the number is typed on the phone', () => {
+  // The secret is a convenience for whoever deploys, not a requirement: with no number the app warns on the home
+  // screen and the tile opens Settings, which is safe. A deploy that cannot run at all is not.
+  const wf = read('.github/workflows/pages.yml');
+  assert.doesNotMatch(wf, /exit 1/);
+  assert.doesNotMatch(wf, /::error::/);
+  assert.match(wf, /::warning::/);       // still loud in the Actions log
 });
 
 test('with no number there is no link at all, never a dead dialer', () => {

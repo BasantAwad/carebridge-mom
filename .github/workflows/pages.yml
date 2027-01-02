@@ -13,16 +13,19 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       - run: cd web && npm test
-      # The emergency number is a deploy secret, never a committed file (ADR-010). No secret, no deploy: a build
-      # whose red button cannot dial is worse than a build that does not exist.
-      - name: Write the emergency number from the deploy secret
+      # The emergency number is never committed (ADR-010). It is normally typed once in Settings on her phone, where
+      # it persists. Setting the optional CAREGIVER_PHONE repository secret writes it in at deploy time instead, so
+      # nobody has to type it. Without the secret the deploy still succeeds, with no number: the home screen warns
+      # until it is set, and the red tile opens Settings rather than dialling nothing.
+      - name: Write the emergency number (optional, from the deploy secret)
         env: { CAREGIVER_PHONE: "${{ secrets.CAREGIVER_PHONE }}" }
         run: |
           if [ -z "$CAREGIVER_PHONE" ]; then
-            echo "::error::CAREGIVER_PHONE is not set (Settings -> Secrets and variables -> Actions -> New repository secret). The red emergency tile would dial nothing, so this deploy is refused."
-            exit 1
+            echo "::warning::CAREGIVER_PHONE is not set. Deploying with no emergency number: set it in the app's Settings on her phone (or add the secret to have it written in at deploy time). The home screen will warn until it is set."
+            printf '{"caregiver_phone":""}\n' > web/config.json
+          else
+            printf '{"caregiver_phone":"%s"}\n' "$CAREGIVER_PHONE" > web/config.json
           fi
-          printf '{"caregiver_phone":"%s"}\n' "$CAREGIVER_PHONE" > web/config.json
       - run: cp shared/thresholds.default.json web/thresholds.default.json && cp shared/greetings.json web/greetings.json && cp shared/drug_catalog.seed.json web/drug_catalog.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
