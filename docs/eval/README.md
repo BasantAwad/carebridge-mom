@@ -35,7 +35,7 @@ else.
 | simulated captures, mild degradation (`--severity mild`, seed 21) | 20 | 13 | 9 | 0 |
 | simulated captures, heavy degradation (seed 11) | 40 | 3 | 2 | 0 |
 | real photographs of real meters (Wikimedia Commons, CC BY-SA) | 4 | 0 | 0 | 0 |
-| her mother's meters | 0 | — | — | — |
+| her mother's meters (`mom-meters/`, real photographs of this family's meters) | 8 | 0 | 0 | 0 |
 
 Read that table honestly:
 
@@ -52,6 +52,11 @@ Read that table honestly:
 - **No wrong number in any of the 67 photos measured.** The one wrong answer earlier in the day - a monitor read as
   glucose because the harness let the photo decide the kind - is gone: a second number of a similar size now means
   "this is not a glucose meter", and a monitor whose rows merge now abstains rather than offering half a reading.
+
+**Her mother's meters are now the test set, and the reader reads none of the eight.** It abstains on all of them,
+including the seven that show a number, so the abstention is safe but useless. `mom-meters/README.md` records what
+each photo shows and the three reasons the pipeline fails on a real photograph (the panel finder returns the table,
+the digits are 10-25 degrees off level, and a backlit LCD puts three tones in one crop).
 
 **Verdict: not ready to be trusted with a real reading.** The abstention behaviour is right (a wrong glucose number is
 worse than none, SAFETY.md 5) and the harness is finished, but the read rate on real photos is 0 and that is the work

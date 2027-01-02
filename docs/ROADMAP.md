@@ -44,8 +44,12 @@ Status legend: ✅ done in scaffold · ⬜ todo
   assignment by the form's kind, abstention below 0.85, harness in `tools/vision/`. Measured 2027-01-02: 3/3 exact on
   clean displays, 9/20 on mild simulated captures (all five glucose meters exact, no wrong numbers in any set), 2/40 on
   heavy ones, 0/4 on real photographs (see `docs/eval/README.md`).
-  **Not wired into the reading screen and not to be wired in until it reads real photos.** ⬜ the family's own photos
-  as the test set. ADR-013.
+  **Not wired into the reading screen and not to be wired in until it reads real photos.** ✅ the family's own photos
+  are now the test set (`docs/eval/mom-meters/`, 8 real photographs, labels committed with the family's permission):
+  measured 2027-01-02, **0 of 8 read, 8 abstained, 0 wrong numbers** - it abstains on every photo that does show a
+  number, so it is safe and still useless on real captures. ⬜ make it read them: locate the glass rather than the
+  largest smooth rectangle, straighten the tilt, mask by local contrast inside the panel, and fit the cell grid to the
+  meter's own glyphs. ADR-013.
 - ⬜ Medication box reader (name + strength) — needs real text recognition; own ADR, own measured numbers, and an
   explicit per-photo choice if it has to leave the phone.
 - ⬜ Voice: faster-whisper STT → intent router (regex first) → **template** answers from DB; Piper TTS. This is the only privacy-compliant way back to a voice assistant on her phone (ADR-012): the audio would go to the owner's own server, not to Apple, and the consent text has to say so before it ships
