@@ -16,6 +16,7 @@
 
 import { inkResponse, inkResponseRadii, cellFeature, classify, percentile, MIN_SPREAD } from './digitnet.js';
 import WEIGHTS from './digit_weights.js';
+import { modelFor } from './models.js';
 
 /** Which bars are lit for each digit: a top, b top-right, c bottom-right, d bottom, e bottom-left, f top-left, g middle. */
 export const TEMPLATES = {
@@ -380,7 +381,7 @@ export function segmentBand(mask, w, band, span, opts = {}) {
       const start = span.x0 - lead;
       if (start < 0) continue;
       const n = Math.max(1, Math.ceil((span.x1 - start + 1) / pitch));
-      if (n > 8 || start + (n - 1) * pitch + cw > w) continue;
+      if (n > Math.min(8, opts.maxDigits || 8) || start + (n - 1) * pitch + cw > w) continue;
       const cells = [];
       for (let k = 0; k < n; k++) {
         const cx0 = Math.round(start + k * pitch);
@@ -539,7 +540,8 @@ export function readAt(mask, w, h, opts = {}) {
       && b.x0 >= g.x0 && b.x1 <= g.x1 && b.w < 0.32 * band.h);
     const digitBand = { y0: g.y0, y1: g.y1, h: g.h };
     const R = opts.weights && opts.gray ? inkResponse(opts.gray, w, h, digitBand.h) : null;
-    const line = readBand(mask, w, digitBand, { x0: g.x0, x1: g.x1, dots }, { weights: opts.weights, R, floor: opts.floor });
+    const line = readBand(mask, w, digitBand, { x0: g.x0, x1: g.x1, dots },
+      { weights: opts.weights, R, floor: opts.floor, maxDigits: opts.maxDigits });
     if (line) lines.push(line);
   }
   // A meter's reading is the largest thing on its display. The date and time printed above it, and a label beside it,
@@ -569,7 +571,8 @@ export function rotateQuarter(gray, w, h, times = 1) {
  * pass is tried first and a quarter turn each way only if that finds nothing worth having.
  * Returns {lines, quality, rotated} with the numbers largest-and-highest first.
  */
-export function readDisplayTemplate(gray, w, h, { enough = 3.4, accept = lines => (lines.length ? 1 : 0), weights = null, verify = false } = {}) {
+export function readDisplayTemplate(gray, w, h, { enough = 3.4, accept = lines => (lines.length ? 1 : 0), weights = null, verify = false, model = null } = {}) {
+  const profile = modelFor(model);
   // `accept` lets the caller say what a good reading looks like (the parser knows that 888 is not a blood pressure),
   // so a confident but impossible answer from one polarity cannot beat a plausible one from the other.
   const score = lines => accept(lines) * lines.reduce((s, l) => s + l.conf * Math.min(l.digits, 4), 0);
@@ -587,7 +590,7 @@ export function readDisplayTemplate(gray, w, h, { enough = 3.4, accept = lines =
     const [t1, t2] = threeTone(view.gray, view.w, view.h);
     for (const [dark, t] of [[true, t1], [false, t2]]) {
       const lines = readAt(toneMask(view.gray, view.w, view.h, { dark, t }), view.w, view.h,
-        weights ? { weights, gray: view.gray, verify } : {}).lines;
+        weights ? { weights, gray: view.gray, verify, maxDigits: profile.maxDigits } : {}).lines;
       const quality = score(lines);
       if (quality > best.quality) best = { lines, quality, rotated: deg, dark, panel };
       if (best.quality >= enough) break;
@@ -797,7 +800,7 @@ export function rowExtent(R, w, h, band) {
  * cell is a confident digit *and* that the cells together cover the row's ink - a number that explains only part of
  * what is written there is not the number.
  */
-export function readRowLearned(R, w, h, band, weights, floor = LEARNED_FLOOR) {
+export function readRowLearned(R, w, h, band, weights, floor = LEARNED_FLOOR, maxDigits = 8) {
   const ext = rowExtent(R, w, h, band);
   if (!ext) return null;
   const ch = ext.h;
@@ -811,7 +814,7 @@ export function readRowLearned(R, w, h, band, weights, floor = LEARNED_FLOOR) {
     for (let li = 0; li < 4; li++) {
       const start = ext.x0 - li * 0.22 * pitch;
       let digits = '', minp = 1, cells = [];
-      for (let k = 0; k < 5; k++) {
+      for (let k = 0; k < Math.min(5, maxDigits); k++) {
         const cx = start + k * pitch + cw / 2;
         if (cx - cw / 2 < 1 || cx + cw / 2 > w - 2) break;
         const dy = ext.slope * (cx - xmid);
@@ -842,10 +845,10 @@ export function readRowLearned(R, w, h, band, weights, floor = LEARNED_FLOOR) {
 }
 
 /** Every number one response map contains, best first. */
-export function readAtLearned(R, w, h, weights, floor = LEARNED_FLOOR) {
+export function readAtLearned(R, w, h, weights, floor = LEARNED_FLOOR, maxDigits = 8) {
   let lines = [];
   for (const band of rowsOf(R, w, h)) {
-    const line = readRowLearned(R, w, h, band, weights, floor);
+    const line = readRowLearned(R, w, h, band, weights, floor, maxDigits);
     if (line) lines.push(line);
   }
   if (lines.length > 1) {                       // a reading is the largest thing on the display, not its date line
@@ -864,8 +867,9 @@ export function readAtLearned(R, w, h, weights, floor = LEARNED_FLOOR) {
  * frame, and the reading that scores best wins. On these photographs the panel finder alone is exactly what used to
  * fail - it returns the tablecloth - so a reader that depends on it being right cannot work.
  */
-export function readDisplayLearned(gray, w, h, { weights = WEIGHTS, floor = LEARNED_FLOOR, rotations = true, sat = null, kind = null } = {}) {
+export function readDisplayLearned(gray, w, h, { weights = WEIGHTS, floor = LEARNED_FLOOR, rotations = true, sat = null, kind = null, model = null } = {}) {
   const radii = [3, 6, 12, 24];
+  const profile = modelFor(model);
   const score = lines => lines.reduce((s, l) => s + l.conf * Math.min(l.digits, 4) * Math.sqrt(l.h), 0);
   const tryOnce = (g, W, H) => {
     const cands = panels(g, W, H, 3, sat).map(p => ({ ...p }));
@@ -877,7 +881,7 @@ export function readDisplayLearned(gray, w, h, { weights = WEIGHTS, floor = LEAR
       const box = { x0: Math.min(c.x1, c.x0 + mx), y0: Math.min(c.y1, c.y0 + my), x1: Math.max(c.x0, c.x1 - mx), y1: Math.max(c.y0, c.y1 - my) };
       const view = crop(g, W, box);
       const R = inkResponseRadii(view.gray, view.w, view.h, radii);
-      const { lines } = readAtLearned(R, view.w, view.h, weights, floor);
+      const { lines } = readAtLearned(R, view.w, view.h, weights, floor, profile.maxDigits);
       const shifted = lines.map(l => ({ ...l, x0: l.x0 + box.x0, x1: l.x1 + box.x0, y0: l.y0 + box.y0, y1: l.y1 + box.y0 }));
       const q = score(shifted);
       if (q > best.quality) best = { lines: shifted, quality: q, panel: c };
@@ -921,7 +925,7 @@ export function readDisplayLearned(gray, w, h, { weights = WEIGHTS, floor = LEAR
  * Flipping this default is one line, and it should happen when the numbers in docs/eval/README.md say it can.
  */
 export function readDisplay(gray, w, h, opts = {}) {
-  const { reader = 'template', ...rest } = opts;
+  const { reader = 'template', ...rest } = opts;   // `model` may be a profile id ('GLM-74'), a name, or a profile
   if (reader === 'learned') return readDisplayLearned(gray, w, h, rest);
   if (reader === 'hybrid-agreed') return readDisplayTemplate(gray, w, h, { ...rest, weights: rest.weights || WEIGHTS, verify: true });
   // 'hybrid' is the grid decoder's front end with the classifier scoring each cell: the layout that already works on

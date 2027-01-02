@@ -194,3 +194,51 @@ test('the learned stage refuses a glucose reading when the screen asked for suga
   assert.deepEqual(r.lines, []);
   assert.deepEqual(readDisplayLearned(g, w, h, { kind: 'BP' }).lines, []);
 });
+
+// ---- what the meter is, and therefore what it can say ---------------------------------------------------------
+
+import { GLM74, HEM7120E, GENERIC, modelFor, modelRefusal } from '../src/vision/models.js';
+
+test('the two meters this family owns are known by the names people use for them', () => {
+  assert.equal(modelFor('GLM-74'), GLM74);
+  assert.equal(modelFor('3G'), GLM74);
+  assert.equal(modelFor('Omron M2 Basic'), HEM7120E);
+  assert.equal(modelFor('HEM-7120-E'), HEM7120E);
+  assert.equal(modelFor('some other meter'), GENERIC);
+  assert.equal(modelFor(null), GENERIC);
+});
+
+test('a known model rules a number out, and can never rule one in', () => {
+  const g = (raw, unit = 'mg/dL') => ({ kind: 'G', glucose: Number(raw), unit, raw });
+  assert.equal(modelRefusal(GLM74, g('404')), null);
+  assert.equal(modelRefusal(GLM74, g('87')), null);
+  assert.match(modelRefusal(GLM74, g('1040')), /digits/);          // four digits is not a GLM-74 reading
+  assert.match(modelRefusal(GLM74, g('7')), /digits/);             // a single digit is a misread, not a reading
+  assert.equal(modelRefusal(GLM74, g('5.6', 'mmol/L')), null);     // a dot in mmol/L mode is what the meter shows
+  assert.match(modelRefusal(GLM74, g('5.6', 'mg/dL')), /mmol/);    // the same digits read as mg/dL cannot be right
+  const bp = { kind: 'BP', sys: 117, dia: 88, pulse: 84, raw: '117/88 84' };
+  assert.equal(modelRefusal(HEM7120E, bp), null);
+  assert.match(modelRefusal(GLM74, bp), /kind/);                   // a pressure is never a glucose reading
+  assert.match(modelRefusal(HEM7120E, g('117')), /kind/);
+  assert.equal(modelRefusal(GENERIC, g('1040')), null);            // an unknown meter rules nothing out
+});
+
+test('a known model caps how many cells the reader will try to place', () => {
+  // Four digits on a GLM-74 is not a reading it can produce, so the layout search is not allowed to build one.
+  const w = 600, h = 200;
+  let g = new Uint8Array(w * h).fill(200);
+  const draw = (x, d) => {
+    const SEG = { 0: 'abcdef', 1: 'bc', 2: 'abdeg', 3: 'abcdg', 4: 'bcfg', 5: 'acdfg', 6: 'acdefg', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg' };
+    const bars = { a: [0.18, 0, 0.82, 0.13], b: [0.8, 0.08, 1, 0.45], c: [0.8, 0.55, 1, 0.92], d: [0.18, 0.87, 0.82, 1], e: [0, 0.55, 0.2, 0.92], f: [0, 0.08, 0.2, 0.45], g: [0.18, 0.44, 0.82, 0.57] };
+    for (const name of SEG[d]) {
+      const [ax, ay, bx, by] = bars[name];
+      for (let y = Math.round(40 + ay * 100); y < Math.round(40 + by * 100); y++) {
+        for (let xx = Math.round(x + ax * 50); xx < Math.round(x + bx * 50); xx++) if (y >= 0 && y < h && xx >= 0 && xx < w) g[y * w + xx] = 30;
+      }
+    }
+  };
+  [1, 0, 4, 0].forEach((d, i) => draw(60 + i * 70, d));
+  const lines = readDisplay(g, w, h, { reader: 'hybrid', model: 'GLM-74' }).lines;
+  for (const l of lines) assert.ok(l.digits <= 3, `a GLM-74 cannot show ${l.digits} digits: ${l.text}`);
+  assert.ok(readDisplay(g, w, h, { reader: 'hybrid', model: 'generic' }).lines.every(l => l.digits <= 4));
+});
