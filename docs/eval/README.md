@@ -108,3 +108,36 @@ cell layout. **It is not switched on either**, and `readDisplay()` still default
 **A mmol/L meter is not supported by any of these readers yet.** None of them reads the decimal point, and a missed dot
 turns 1.5 into 15 - a wrong number by another route. The grid decoder has a dot rule; the learned stage does not, and
 the hybrid inherits the grid decoder's. Until the dot is measured, a meter set to mmol/L must not be read by this code.
+
+## The classifier's own precision, and where it stops (2027-01-02, fourth run)
+
+The stage is only as good as "when it says a digit, that digit is right". Measured on a held-out split of its own
+simulated cells (split by rendered cell, never by crop, so no crop of a cell is on both sides), at the shipped 0.85
+floor:
+
+| patch | hidden | cells | epochs | coverage at 0.85 | precision at 0.85 | precision at 0.90 | precision at 0.95 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 16x24 | 32 | 6 000 | 30 | 0.403 | 0.945 | 0.918 | 0.940 |
+| 16x24 | 48 | 12 000 | 22 | 0.467 | 0.980 | 0.989 | 0.990 |
+| 16x24 | 48 | 12 000 | 32 | 0.513 | 0.971 | 0.982 | 0.989 |
+| 20x28 | 48 | 12 000 | 18 | 0.534 | 0.982 | 0.992 | 0.993 |
+
+More capacity and more pixels buy *coverage* (40% -> 53% of digits accepted) and almost nothing in precision: it sits
+at about 98% whatever the net. Precision only rises by accepting less: 99.2% at a 0.90 acceptance, 99.3% at 0.95,
+100% at 0.98 with 17% coverage. **So the ceiling is the training set, not the network**: to accept 99.5% correctly at
+0.85 the data has to be better (more cells, more of the cases that are confusable at low contrast), not the model
+bigger. That is worth saying plainly before another round is spent on architecture.
+
+The reader also asks each cell a second and third time at boxes a few percent away and refuses a digit whose answer
+moves (`scoreCellAgreed`). With that, the confident-error count goes to zero on all three sets and so does almost all
+of the reading:
+
+| set | reader | read | exact | abstained | confident errors |
+| --- | --- | --- | --- | --- | --- |
+| mild simulation, 20 | grid | 11 | 9 | 9 | 0 |
+| mild simulation, 20 | hybrid, agreed | 2 | 2 | 18 | 0 |
+| her mother's photographs, 8 | grid | 0 | 0 | 8 | 0 |
+| her mother's photographs, 8 | hybrid, agreed | 0 | 0 | 8 | 0 |
+
+Safe and useless is the honest description, and it is the same place the grid decoder is on the photographs - with a
+worse read rate on the simulated set than the grid decoder has. That is why nothing here is switched on.

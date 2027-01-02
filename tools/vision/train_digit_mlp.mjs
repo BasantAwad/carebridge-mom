@@ -128,6 +128,7 @@ const gW2 = new Float32Array(w2.length), gB2 = new Float32Array(b2.length);
 let step = 0;
 const t0 = Date.now();
 for (let ep = 0; ep < EPOCHS; ep++) {
+  const lrNow = LR * (1 - 0.9 * ep / Math.max(1, EPOCHS - 1));   // decay: the last epochs settle rather than bounce
   for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
   let loss = 0, correct = 0;
   for (let s = 0; s < order.length; s += 32) {
@@ -172,7 +173,7 @@ for (let ep = 0; ep < EPOCHS; ep++) {
         M[i] = B1 * M[i] + (1 - B1) * g;
         V[i] = B2 * V[i] + (1 - B2) * g * g;
         const mh = M[i] / (1 - Math.pow(B1, step)), vh = V[i] / (1 - Math.pow(B2, step));
-        P[i] -= LR * mh / (Math.sqrt(vh) + EPS);
+        P[i] -= lrNow * mh / (Math.sqrt(vh) + EPS);
       }
     }
   }
@@ -193,7 +194,7 @@ console.log(`trained in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 // The reader accepts a digit only if its probability clears a floor. The shipped floor is 0.85 and this table is how it
 // was checked, not how it was chosen: a floor is never lowered to make a photograph pass.
 const weights = { in: N, hidden: HIDDEN, patch_w: PATCH_W, patch_h: PATCH_H, classes: CLASSES, w1: Array.from(w1), b1: Array.from(b1), w2: Array.from(w2), b2: Array.from(b2) };
-console.log('\nfloor  accepted  of-digits  wrong-among-accepted  unsure-caught');
+console.log('\nfloor  accepted  coverage  precision  wrong  unsure-caught');
 for (const floor of [0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95, 0.98, 0.995]) {
   let acc = 0, digits = 0, wrong = 0, unsureCaught = 0, unsureN = 0;
   for (const i of valIdx) {
@@ -202,7 +203,8 @@ for (const floor of [0.5, 0.6, 0.7, 0.8, 0.85, 0.9, 0.95, 0.98, 0.995]) {
     digits++;
     if (r.label !== 'unsure' && r.prob >= floor) { acc++; if (r.label !== CLASSES[Y[i]]) wrong++; }
   }
-  console.log(`${floor.toFixed(3)}  ${String(acc).padStart(6)}/${digits}  ${(acc / digits).toFixed(3)}  ${String(wrong).padStart(6)}  ${(unsureCaught / unsureN).toFixed(3)}`);
+  const prec = acc ? 1 - wrong / acc : 1;
+  console.log(`${floor.toFixed(3)}  ${String(acc).padStart(6)}/${digits}  ${(acc / digits).toFixed(3)}  ${prec.toFixed(4)}  ${String(wrong).padStart(5)}  ${(unsureCaught / unsureN).toFixed(3)}`);
 }
 
 // confusion on the validation set at the shipped floor, so a rebuild that goes bad is visible

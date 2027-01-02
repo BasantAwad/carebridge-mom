@@ -322,6 +322,30 @@ export function scoreCellLearned(R, w, h, x0, y0, cw, ch, weights) {
   };
 }
 
+/**
+ * The same answer asked three times, at three slightly different boxes.
+ *
+ * The reader never knows the cell exactly: the pitch it found is right to a few percent and the row's top edge sits a
+ * little off the glyph. So the one thing a digit must not do is depend on that. A glyph that reads as a 5 in one box
+ * and a 6 in the box a pixel to the left is not a digit this reader should offer, however sure either answer was.
+ *
+ * This is applied only to the cells of a layout that has already passed everything else, so it costs three
+ * classifications per digit of a number that is about to be returned, not three per candidate.
+ */
+export function scoreCellAgreed(R, w, h, x0, y0, cw, ch, weights) {
+  const jitter = [[0, 0], [-0.06, 0.05], [0.06, -0.05]];
+  let digit = null, worst = 1;
+  for (const [fx, fy] of jitter) {
+    const box = { x0: x0 + fx * cw, y0: y0 + fy * ch, x1: x0 + cw - 1 + fx * cw, y1: y0 + ch - 1 + fy * ch };
+    const r = classify(cellFeature(R, w, h, box), weights);
+    if (r.label === 'unsure') return null;
+    if (digit === null) digit = r.label;
+    else if (digit !== r.label) return null;
+    worst = Math.min(worst, r.prob);
+  }
+  return { digit, prob: worst };
+}
+
 /** Which bars of a cell are lit, as densities. */
 export function barDensities(mask, w, cell) {
   const s = maskIntegral(mask, w, cell.y1 + 2);
@@ -371,6 +395,17 @@ export function segmentBand(mask, w, band, span, opts = {}) {
       // one: a gap of near-empty ink between every pair of neighbouring cells. This is the test the pitch search was
       // missing - covering the ink is not enough, because one and a half glyphs per cell covers it too.
       if (learned && !gapsClean(s, W, H, cells, band)) continue;
+      // The layout is about to be scored; before it counts, every cell in it has to give the same answer in two more
+      // boxes a few percent away. A digit that only exists at one exact offset is a coincidence, not a reading.
+      if (learned) {
+        let agreed = true;
+        for (const c of cells) {
+          const v = scoreCellAgreed(opts.R, w, band.y1 + 1, c.cell.x0, c.cell.y0, cw, ch, opts.weights);
+          if (!v || v.digit !== c.digit || v.prob < (opts.floor ?? DIGIT_MIN_CONF)) { agreed = false; break; }
+          c.score = Math.min(c.score, v.prob);
+        }
+        if (!agreed) continue;
+      }
       // Each cell scores by how far it clears the confidence floor, so a layout is not made better by adding a
       // doubtful digit at the end of the number.
       const total = cells.reduce((a, c) => a + (c.score - DIGIT_MIN_CONF), 0);
