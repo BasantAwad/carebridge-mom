@@ -63,6 +63,11 @@ things in the two: 5.6 mmol/L is 101 mg/dL, so assuming the wrong one is a facto
 believed. The unit printed on the display is the only reliable signal; where it cannot be read, the reading is refused
 rather than assumed to be mg/dL (`decideUnit()` in `web/src/vision/models.js`).
 
+**5.5 The unit on the display and the unit in the app's settings must agree.** The app knows which unit the family
+set the meter to; the display says which unit it is showing. If the two disagree, one of them is wrong and the reading
+is refused rather than resolved by picking one. Same shape as the kind check in 5.4: information the app already has,
+used only to remove a reading.
+
 **5.2 The app never computes, suggests or adjusts a dose.** It reads a display and logs the reading. It does not turn
 a glucose value into insulin units, a sliding scale, a correction or a "take one more", and it does not suggest a
 medication change because of a reading. Dose times and amounts are entered by the caregiver and never derived from a

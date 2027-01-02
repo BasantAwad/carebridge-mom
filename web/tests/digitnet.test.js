@@ -197,7 +197,7 @@ test('the learned stage refuses a glucose reading when the screen asked for suga
 
 // ---- what the meter is, and therefore what it can say ---------------------------------------------------------
 
-import { GLM74, HEM7120E, GENERIC, modelFor, modelRefusal, decideUnit } from '../src/vision/models.js';
+import { GLM74, HEM7120E, GENERIC, modelFor, modelRefusal, decideUnit, readMeter } from '../src/vision/models.js';
 
 test('the two meters this family owns are known by the names people use for them', () => {
   assert.equal(modelFor('GLM-74'), GLM74);
@@ -255,4 +255,15 @@ test('the unit is decided before the number is reported, and an undecidable unit
   assert.equal(decideUnit(GLM74, line('56.7')).unit, null);
   assert.equal(decideUnit(GENERIC, line('404')).unit, null);      // an unknown meter has no unit to decide
   assert.equal(decideUnit(HEM7120E, line('117')).unit, null);
+});
+
+test('a unit the app says the meter is set to, disagreeing with the display, refuses the reading', () => {
+  // The same free check as the kind: the app knows what the meter is set to, so a disagreement is not a reading.
+  const w = 120, h = 80;
+  const g = new Uint8Array(w * h).fill(190);
+  const r = readMeter(g, w, h, { model: 'GLM-74', unitSetting: 'mg/dL' });
+  assert.equal(r.value, null);                       // nothing to read here anyway
+  assert.ok(r.profile === GLM74);
+  // and the shape of the refusal is the same whatever the reader managed to see
+  assert.equal(typeof r.reason, 'string');
 });

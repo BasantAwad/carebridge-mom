@@ -156,7 +156,7 @@ export function decideUnit(profile, line) {
  * the reason distinguishes "the picture did not yield a number" from "the meter cannot show what the picture seemed to
  * say", which are different things to tell a person.
  */
-export function readMeter(gray, w, h, { model = null, kind = null, reader = 'template', ...opts } = {}) {
+export function readMeter(gray, w, h, { model = null, kind = null, reader = 'template', unitSetting = null, ...opts } = {}) {
   const profile = modelFor(model);
   const want = kind || profile.kind || null;
   const got = readDisplay(gray, w, h, { reader, model: profile, ...opts });
@@ -167,6 +167,11 @@ export function readMeter(gray, w, h, { model = null, kind = null, reader = 'tem
     const line = got.lines.find(l => l.text === parsed.value.raw) || got.lines[0];
     const decided = decideUnit(profile, line);
     if (!decided.unit) return { value: null, reason: decided.reason, profile, lines: got.lines, refused: parsed.value };
+    // What the app's own settings say the meter is set to is a free cross-check, the same shape as the kind check: if
+    // the display and the setting disagree, one of them is wrong and this is not the place to pick which.
+    if (unitSetting && unitSetting !== decided.unit) {
+      return { value: null, reason: `unit: the display says ${decided.unit}, the app says the meter is set to ${unitSetting}`, profile, lines: got.lines, refused: parsed.value };
+    }
     if (decided.unit !== parsed.value.unit) {
       return { value: null, reason: `unit: the display says ${decided.unit}, the reading says ${parsed.value.unit}`, profile, lines: got.lines, refused: parsed.value };
     }
