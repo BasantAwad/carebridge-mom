@@ -158,3 +158,25 @@ should abstain. Precision above 99.5% at the 0.85 floor is reachable only by acc
 and a number is only read when *every* cell in it is accepted, so at that coverage a three-digit reading survives about
 2% of the time. **That is the honest ceiling**: on this training set, precision at a useful coverage is not available,
 and the model is not the limit - the data is.
+
+## The guide box (built, unmeasured)
+
+`web/src/vision/guide.js` is the crop-to-box input mode: `guideBox()` is a centred rectangle a little wider than tall,
+`cropToBox()` carries the pixels inside it and nothing else, and `readGuide()` crops and then reads, so a reader handed
+a guide-box photo cannot see anything outside the frame she aligned. It returns `measured: false` and every number it
+produces is unmeasured until there are photographs actually taken through a box - the eight are automatic-path photos
+and say nothing about this mode. The automatic path is untouched and is still what the eight are measured with.
+
+**Platform constraint, and it decides the shape of the feature.** The app opens the phone's own camera
+(`<input capture="environment">`, ADR-011), and a native camera cannot be given an overlay, so "draw the box on the
+camera screen" has two possible meanings and they are not the same work:
+
+1. **Crop after the shot.** She takes the photo as she does today; the app then shows it with a movable frame she
+   positions over the display, and the reader gets that crop. Works on every phone the app supports, no new permission,
+   no new platform risk. Costs one extra step per photo.
+2. **An in-app camera.** `getUserMedia` in a `<video>` with the box drawn over it, so she frames it live. Closer to what
+   was asked for, but it is a new capability in a Home Screen web app, and this project's rule is not to promise a
+   platform behaviour that has not been verified on her phone (AGENTS.md 5). It would need verifying on her iPhone
+   before it could be relied on.
+
+Nothing here claims a number from either until photographs exist.

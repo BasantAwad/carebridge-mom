@@ -141,3 +141,36 @@ test('percentile of a flat buffer is that value, and of a ramp is near the fract
   const p = percentile(ramp, 0.5);
   assert.ok(p > 40 && p < 60, `${p}`);
 });
+
+// ---- the guide box -------------------------------------------------------------------------------------------
+
+import { GUIDE_BOX, guideBox, cropToBox, readGuide } from '../src/vision/guide.js';
+
+test('the guide box is inside the frame and keeps its shape', () => {
+  const b = guideBox(400, 300);
+  assert.ok(b.x0 >= 0 && b.y0 >= 0 && b.x1 <= 399 && b.y1 <= 299);
+  assert.ok(b.x1 - b.x0 > b.y1 - b.y0, 'a display is wider than it is tall');
+  const tight = guideBox(10, 10);
+  assert.ok(tight.x0 >= 0 && tight.x1 <= 9 && tight.y0 >= 0 && tight.y1 <= 9);
+});
+
+test('cropping to the box carries only what is inside it', () => {
+  const w = 40, h = 30;
+  const g = new Uint8Array(w * h).fill(7);
+  for (let y = 10; y < 20; y++) for (let x = 5; x < 35; x++) g[y * w + x] = 200;   // a bright patch inside
+  const c = cropToBox(g, w, h, { x0: 5, y0: 10, x1: 34, y1: 19 });
+  assert.equal(c.w, 30); assert.equal(c.h, 10);
+  assert.ok([...c.gray].every(v => v === 200), 'the crop should be all of the bright patch and none of the dark frame');
+  // and the outside of the box is genuinely gone: a reader handed the crop cannot see it
+  const outside = cropToBox(g, w, h, { x0: 0, y0: 0, x1: 3, y1: 5 });
+  assert.ok([...outside.gray].every(v => v === 7));
+});
+
+test('a guide-box read is marked unmeasured, because no photograph has been taken through one yet', () => {
+  const w = 300, h = 200;
+  const g = new Uint8Array(w * h).fill(190);
+  const r = readGuide(g, w, h);
+  assert.deepEqual(r.lines, []);
+  assert.equal(r.measured, false);
+  assert.deepEqual(r.box, guideBox(w, h));
+});
