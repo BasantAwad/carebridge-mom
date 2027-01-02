@@ -16,8 +16,8 @@
 // --test runs the code the phone runs.
 
 /** The input patch: a cell resampled to this many columns by this many rows. */
-export const PATCH_W = 16;
-export const PATCH_H = 24;
+export const PATCH_W = 20;
+export const PATCH_H = 28;
 
 /** Class order. Index 10 is "not one of the ten digits": a blank cell, a letter, half of two digits, a broken glyph. */
 export const CLASSES = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'unsure'];
