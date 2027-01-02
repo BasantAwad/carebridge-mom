@@ -3,17 +3,17 @@
   "version": 1,
   "epoch": "2026-01-01",
   "morning": {
-    "_why": "09:00 local is after breakfast and after the morning medication, and it is not a notification-slot time. The greeting steps later only to stay clear of a dose reminder, and never past 10:30 or into the evening.",
-    "base_minute": 540,
-    "latest_minute": 630,
+    "_why": "The owner chose 12:00 local for her mother: it is her morning, after the day has started and after the morning medication. The greeting steps later only to stay clear of a dose reminder, and never into the afternoon.",
+    "base_minute": 720,
+    "latest_minute": 780,
     "step_minutes": 20,
     "guard_minutes": 40,
     "send_window_minutes": 10
   },
   "in_app": {
-    "_why": "When the app is open the line sits on the home screen, in the morning only: an evening 'good morning' is a bug.",
+    "_why": "When the app is open the line sits on the home screen, from early morning until the afternoon: an evening 'good morning' is a bug, and the window has to cover the 12:00 push as well.",
     "first_hour": 5,
-    "last_hour": 12
+    "last_hour": 14
   },
   "lines": [
     "صباح الفل يا ست الكل",

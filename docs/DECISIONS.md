@@ -61,10 +61,11 @@ The owner asked for small affectionate notifications in Egyptian Arabic («صب�
 - **One rotation, two languages.** A 32-bit LCG plus Fisher-Yates, seeded by the cycle number, implemented in
   `backend/app/greetings.py` and `web/src/greeting-logic.js` and pinned together by `shared/greeting_vectors.json`
   — the same pattern the clinical thresholds use. She must never get a push and then open the app to other words.
-- **Schedule.** Base 09:00 local (after breakfast, after the morning dose), 20-minute steps to 10:30, and a
-  40-minute guard around every dose reminder (the dose time and each reminder offset). No room → no greeting that
-  day. Marked sent *before* sending: one a day at most beats a retry, and a missed push still leaves the line on
-  the home screen. Skipped when her phone already opened the app that morning.
+- **Schedule.** Base **12:00 local**, the hour the owner chose for her mother (2027-01-02: «Morning text Is 12 pm»);
+  20-minute steps to 13:00, and a 40-minute guard around every dose reminder (the dose time and each reminder
+  offset). No room → no greeting that day. Marked sent *before* sending: one a day at most beats a retry, and a
+  missed push still leaves the line on the home screen. Skipped when her phone already opened the app that morning.
+  The in-app window (05:00–14:00) is wider than the push so the line is already on screen when the push lands.
 - **Push shape.** `{title: line, body: "", url: "./", kind: "greeting"}`: no alarm flag, no `tag`, no `renotify`,
   no `requireInteraction`, no `vibrate`. iOS ignores most of those, silent mode wins over all of them, and a greeting
   must never look urgent.

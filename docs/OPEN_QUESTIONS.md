@@ -11,7 +11,8 @@
 - [x] Free HTTPS path: Tailscale Funnel chosen as recommended (verified in DEPLOY_FREE.md); owner to confirm.
 - [ ] Is a PC/laptop available 24/7 at home for the server?
 - [x] Mom's phone model/OS version (iPhone ≥ 16.4 needed for Web Push)? **iPhone 11, iOS 27.3.1** (read from the About screen, 2027-01-02). The PWA must be installed to the Home Screen for any push, the alarm included.
-- [ ] Is 09:00 the right morning hour for the line, or is it too late/too early for her day (fajr, breakfast, the morning dose)?
+- [x] Morning hour for the line: **12:00 local**, chosen by her daughter (2027-01-02). Revisit if it lands at a bad moment for her mother.
+- [ ] Does a 12:00 line still read as a morning greeting to her mother, or should the word «الصبح» in the settings card change?
 - [ ] Prescription brand names to seed (verified from the actual boxes).
 
 ## On her phone (ADR-010 / ADR-011 / ADR-012)

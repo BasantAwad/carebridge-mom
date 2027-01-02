@@ -127,7 +127,8 @@ def _opened_app_this_morning(conn: sqlite3.Connection, settings: Settings, local
 
 
 def send_greeting(conn: sqlite3.Connection, settings: Settings, now_utc: datetime | None = None) -> int:
-    """One warm line in the morning: at most once a day, never at night, never on top of a dose reminder.
+    """One warm line a day, at the morning hour her family chose: at most once a day, never in the evening, and
+    never on top of a dose reminder.
 
     Quiet when: she switched it off, push is not configured, it is not this morning's minute, the line already
     went out today, her phone already has the line on screen, or every candidate minute is taken by a dose.

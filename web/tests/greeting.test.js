@@ -54,12 +54,13 @@ test('a broken bank or date shows nothing rather than throwing at her', () => {
   assert.throws(() => lineIndexForDay(0, 2));
 });
 
-test('the line is a morning thing: never at night, never on the caregiver phone', () => {
+test('the line is a morning thing: never in the evening, never on the caregiver phone', () => {
   const on = { enabled: true };
   assert.equal(shouldShowGreeting({ ...on, hour: 5 }), true);
   assert.equal(shouldShowGreeting({ ...on, hour: 9 }), true);
-  assert.equal(shouldShowGreeting({ ...on, hour: 11 }), true);
-  assert.equal(shouldShowGreeting({ ...on, hour: 12 }), false);   // noon is not morning
+  assert.equal(shouldShowGreeting({ ...on, hour: 12 }), true);    // the hour her family chose
+  assert.equal(shouldShowGreeting({ ...on, hour: 13 }), true);
+  assert.equal(shouldShowGreeting({ ...on, hour: 14 }), false);
   assert.equal(shouldShowGreeting({ ...on, hour: 4 }), false);
   assert.equal(shouldShowGreeting({ ...on, hour: 21 }), false);
   assert.equal(shouldShowGreeting({ enabled: false, hour: 9 }), false);
@@ -77,7 +78,8 @@ test('the bank keeps the promises: short, unique, never a question, never about 
     assert.ok(!/دوا|جرعة|قياس|ضغط|سكر|دكتور/.test(line), line);
     assert.ok(!line.includes('\n'), line);
   }
-  assert.ok(BANK.morning.base_minute >= 5 * 60 && BANK.morning.latest_minute <= 10 * 60 + 30, 'morning only');
+  assert.ok(BANK.morning.base_minute >= 11 * 60 && BANK.morning.latest_minute <= 14 * 60, 'never in the evening');
+  assert.ok(BANK.in_app.last_hour >= BANK.morning.latest_minute / 60, 'the home screen must still show it when the push lands');
 });
 
 // The service worker is never loaded by a test, so a deleted branch would only show on her phone.

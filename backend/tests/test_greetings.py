@@ -114,17 +114,18 @@ def test_day_index_counts_calendar_days_not_hours():
 
 # ---------- the morning minute ----------
 
-def test_the_greeting_starts_at_nine_and_stays_in_the_morning():
+def test_the_greeting_starts_at_noon_and_stays_out_of_the_evening():
     m = greetings.greeting_minute([])
-    assert m == 540                                    # 09:00 local
-    assert 5 * 60 <= m <= 10 * 60 + 30                 # never at night, never at noon
+    assert m == 720                                    # 12:00 local, the hour her family chose
+    assert 11 * 60 <= m <= 13 * 60                     # never in the evening
+    assert m < 15 * 60
 
 
 def test_the_greeting_steps_around_the_dose_reminders():
-    assert greetings.greeting_minute([480]) == 540                       # 08:00 dose: 09:00 is clear
-    assert greetings.greeting_minute([540, 555]) == 600                  # 09:00 dose + its T+15 nudge -> 10:00
-    assert greetings.greeting_minute([525, 540]) == 580                  # 08:45 + 09:00 -> 09:40
-    every = range(540, 631, 20)
+    assert greetings.greeting_minute([480]) == 720                       # 08:00 dose: noon is clear
+    assert greetings.greeting_minute([720, 735]) == 780                  # noon dose + its T+15 nudge -> 13:00
+    assert greetings.greeting_minute([705, 720]) == 760                  # 11:45 + 12:00 -> 12:40
+    every = range(720, 781, 20)
     assert greetings.greeting_minute(list(every)) is None                # no room left: skip the day
 
 
@@ -133,30 +134,30 @@ def test_the_greeting_steps_around_the_dose_reminders():
 def test_one_greeting_a_morning_and_never_at_night(env):
     conn, s, sent = env
     seed(conn)
-    assert send_greeting(conn, s, local(2026, 1, 5, 8, 59)) == 0          # too early
-    assert send_greeting(conn, s, local(2026, 1, 5, 9, 1)) == 1
+    assert send_greeting(conn, s, local(2026, 1, 5, 11, 59)) == 0         # too early
+    assert send_greeting(conn, s, local(2026, 1, 5, 12, 1)) == 1
     assert sent == [greetings.line_for_date(date(2026, 1, 5))]
-    assert send_greeting(conn, s, local(2026, 1, 5, 9, 5)) == 0           # same morning, already sent
+    assert send_greeting(conn, s, local(2026, 1, 5, 12, 5)) == 0          # same day, already sent
     assert send_greeting(conn, s, local(2026, 1, 5, 21, 0)) == 0          # evening: never
-    assert send_greeting(conn, s, local(2026, 1, 6, 9, 1)) == 1           # a new morning, a new line
+    assert send_greeting(conn, s, local(2026, 1, 6, 12, 1)) == 1          # a new day, a new line
     assert sent[0] != sent[1]
 
 
 def test_a_dose_reminder_owns_its_morning_minute(env):
     conn, s, sent = env
-    seed(conn, times=("09:00",))
-    assert send_greeting(conn, s, local(2026, 1, 5, 9, 1)) == 0           # the dose speaks first
-    assert send_greeting(conn, s, local(2026, 1, 5, 10, 1)) == 1          # an hour later, quietly
+    seed(conn, times=("12:00",))
+    assert send_greeting(conn, s, local(2026, 1, 5, 12, 1)) == 0          # the dose speaks first
+    assert send_greeting(conn, s, local(2026, 1, 5, 13, 1)) == 1          # an hour later, quietly
     assert sent and "دوا" not in sent[0]
 
 
 def test_a_dose_already_taken_does_not_push_the_greeting_later(env):
     conn, s, sent = env
-    seed(conn, times=("09:00",))
+    seed(conn, times=("12:00",))
     conn.execute("INSERT INTO dose_logs(dose_log_id,schedule_id,medication_id,scheduled_datetime_utc,status,logged_via,created_at)"
-                 " VALUES ('d1','s0','m1','2026-01-05T07:00:00+00:00','TAKEN','BIG_BUTTON','t')")
+                 " VALUES ('d1','s0','m1','2026-01-05T10:00:00+00:00','TAKEN','BIG_BUTTON','t')")
     conn.commit()
-    assert send_greeting(conn, s, local(2026, 1, 5, 9, 1)) == 1
+    assert send_greeting(conn, s, local(2026, 1, 5, 12, 1)) == 1
 
 
 def test_switched_off_means_silent(env):
@@ -165,11 +166,11 @@ def test_switched_off_means_silent(env):
     assert apply_event(conn, s, "PATIENT", {"event_id": "evt-greet-off", "entity": "greeting_pref",
                                             "payload": {"id": "g1", "enabled": False}}) == "applied"
     assert not greetings.greeting_enabled(conn)
-    assert send_greeting(conn, s, local(2026, 1, 5, 9, 1)) == 0
+    assert send_greeting(conn, s, local(2026, 1, 5, 12, 1)) == 0
     assert sent == []
     assert apply_event(conn, s, "PATIENT", {"event_id": "evt-greet-on", "entity": "greeting_pref",
                                             "payload": {"id": "g2", "enabled": True}}) == "applied"
-    assert send_greeting(conn, s, local(2026, 1, 5, 9, 1)) == 1
+    assert send_greeting(conn, s, local(2026, 1, 5, 12, 1)) == 1
 
 
 def test_the_switch_refuses_a_payload_it_cannot_read(env):
@@ -185,20 +186,20 @@ def test_no_second_greeting_when_the_line_is_already_on_her_screen(env):
     conn, s, sent = env
     seed(conn)
     conn.execute("INSERT INTO device_state(role,last_seen_utc,stale_alerted) VALUES ('PATIENT',?,0)",
-                 (local(2026, 1, 5, 7, 30).isoformat(timespec="seconds"),))
+                 (local(2026, 1, 5, 11, 30).isoformat(timespec="seconds"),))
     conn.commit()
-    assert send_greeting(conn, s, local(2026, 1, 5, 9, 1)) == 0           # she opened the app this morning
+    assert send_greeting(conn, s, local(2026, 1, 5, 12, 1)) == 0          # she opened the app this morning
     conn.execute("UPDATE device_state SET last_seen_utc=? WHERE role='PATIENT'",
                  (local(2026, 1, 4, 20, 0).isoformat(timespec="seconds"),))
     conn.commit()
-    assert send_greeting(conn, s, local(2026, 1, 5, 9, 1)) == 1           # yesterday's visit does not count
+    assert send_greeting(conn, s, local(2026, 1, 5, 12, 1)) == 1          # yesterday's visit does not count
 
 
 def test_nothing_is_sent_when_push_is_not_configured(env, monkeypatch):
     conn, s, sent = env
     seed(conn)
     monkeypatch.setattr("app.push.configured", lambda st: False)
-    assert send_greeting(conn, s, local(2026, 1, 5, 9, 1)) == 0
+    assert send_greeting(conn, s, local(2026, 1, 5, 12, 1)) == 0
     assert sent == []
     monkeypatch.setattr("app.push.configured", lambda st: True)
-    assert send_greeting(conn, s, local(2026, 1, 5, 9, 1)) == 1           # the day was not burnt
+    assert send_greeting(conn, s, local(2026, 1, 5, 12, 1)) == 1          # the day was not burnt

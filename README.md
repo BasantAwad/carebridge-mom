@@ -78,14 +78,14 @@ owner's PC, which needs a labelled Egyptian-Arabic eval set that does not exist 
 
 ## The morning line
 
-Once a day, in the morning, her phone gets one short Egyptian-Arabic line from her daughter: «صباح الفل يا ست الكل»,
+Once a day, at her morning hour, her phone gets one short Egyptian-Arabic line from her daughter: «صباح الفل يا ست الكل»,
 «وحشاني يا ماما», that register. It is a note, not a reminder: no question, no button, no value, no drug name, and
 nothing the app expects her to answer.
 
-- **Morning only, and never on top of a dose.** The push starts at 09:00 her time, after breakfast and after the
-  morning medication, and steps later in 20-minute steps (never past 10:30) until it is 40 minutes clear of every
-  dose reminder that day. If the morning has no room, that day is skipped rather than stacked on a reminder.
-- **Once a day at most.** One push a morning, marked as sent before it goes out. If her phone has already opened the
+- **Her hour, and never on top of a dose.** The push starts at 12:00 her time, the hour her family picked for her,
+  and steps later in 20-minute steps (never past 13:00) until it is 40 minutes clear of every dose reminder that day.
+  If that window has no room, the day is skipped rather than stacked on a reminder.
+- **Once a day at most.** One push a day, marked as sent before it goes out. If her phone has already opened the
   app that morning the line is on the home screen already, so no push is sent.
 - **It changes.** The bank is 12 lines in `shared/greetings.json`. A shuffled bag plays each line once before any
   comes back, and the seam between two bags is fixed so the same line never lands twice in a row. The server and the
@@ -98,7 +98,7 @@ On an iPhone the pushed line behaves like any other notification, which means: i
 installed to the Home Screen, iOS plays the app's own notification sound, the silent switch and Focus mute it, and a
 web page gets no vibration API. So the payload asks for none of that: no `tag`, no `renotify`, no
 `requireInteraction`, no `vibrate`. With the app open, the line simply sits under the greeting on the home screen, and
-it disappears at noon.
+it disappears in the afternoon.
 
 ## Architecture
 

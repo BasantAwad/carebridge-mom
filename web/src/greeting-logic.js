@@ -2,9 +2,10 @@
 // backend/app/greetings.py runs the same algorithm over the same bank (shared/greetings.json), so the notification
 // and the line on the home screen are always the same words for the same morning.
 
-/** The hours the line may sit on the home screen. The push has its own, later, minute (see the bank's "morning"). */
+/** The hours the line may sit on the home screen: early morning until the afternoon, so it covers the 12:00 push
+ *  her family chose and never shows an evening "good morning". */
 export const IN_APP_FIRST_HOUR = 5;
-export const IN_APP_LAST_HOUR = 12;
+export const IN_APP_LAST_HOUR = 14;
 
 const DAY_MS = 86400000;
 const utcDay = s => Math.floor(Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / DAY_MS);
@@ -48,6 +49,6 @@ export function lineForDate(bank, dateKey) {
   return lines[lineIndexForDay(dayIndex(dateKey, epoch), lines.length)] ?? null;
 }
 
-/** May the line sit on the home screen right now? Morning only: an evening "good morning" is a bug. */
+/** May the line sit on the home screen right now? Morning and early afternoon only: an evening "good morning" is a bug. */
 export const shouldShowGreeting = ({ enabled, hour, firstHour = IN_APP_FIRST_HOUR, lastHour = IN_APP_LAST_HOUR } = {}) =>
   !!enabled && Number.isFinite(hour) && hour >= firstHour && hour < lastHour;
