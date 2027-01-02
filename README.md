@@ -157,6 +157,13 @@ Not done: the drug catalog and interaction rules, OCR, and testing on a real iPh
 
 `AI_PROGRESS.md` (status and decisions) → `AGENTS.md` (rules for anyone working in the repo) → `docs/SRAD.md` (requirements and architecture) → `docs/DESIGN.md` → `docs/DECISIONS.md` → `docs/SAFETY.md` → `docs/ROADMAP.md` → `docs/DEPLOY_FREE.md` → `docs/OPEN_QUESTIONS.md`
 
+## Which build is this phone running?
+
+الإعدادات → حالة التطبيق shows the commit and the build time the phone is actually running, and the app logs the same
+line to the console once on start. If a change is not showing up, «تحديث التطبيق» on that screen drops the cached copy
+of the app, reloads, and keeps her readings, doses, photos and settings. It needs a connection, because it deletes the
+offline copy first. A phone whose build is older than that button has to be cleared once by hand.
+
 ## Licence
 
 MIT.

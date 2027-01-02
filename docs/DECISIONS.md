@@ -148,6 +148,26 @@ The home screen had «اسأل المساعد الصوتي» with «قريبًا
   backend, with the consent text and the eval set that go with it. Until then the home screen has five actions and
   none of them lies.
 - **Sources.** caniuse.com/speech-recognition (Safari on iOS 14.5–27.3 partial; note on home-screen apps and Siri);
+
+## ADR-013 — A build stamp, and a way out of a stale shell
+A phone showed «قريبًا» on a tile that two deploys had already replaced: iOS was serving the old app shell out of the
+service-worker cache, and working out which build a phone was running took a round of guesswork. The app now answers
+that itself, and can fix it itself.
+- **Which build is this?** `web/src/build-info.js` exports `{commit, built_at}`. The committed copy says `dev`; the
+  Pages workflow overwrites it from `GITHUB_SHA` and the build time. It is a module rather than a fetched JSON on
+  purpose: it is precached with the shell, so a stale phone reports the build it is *actually running*, not whatever
+  the newest deploy left in a cache. Shown as the first two rows of الإعدادات → حالة التطبيق (نسخة التطبيق / وقت البناء)
+  and logged once to the console on start.
+- **Why the shell goes stale at all.** A browser reinstalls a service worker only when `sw.js` itself changes. A deploy
+  that touches only app modules leaves `sw.js` byte-identical, so the old shell keeps being served indefinitely. The
+  deploy therefore appends `// build <sha>` to `web/sw.js`: every deploy is a new worker, which refetches the shell.
+- **The way out.** «تحديث التطبيق» on the same screen unregisters the worker, deletes the app caches and reloads. It
+  refuses with no connection (deleting the offline copy first would leave nothing to load), and it keeps `cbm-prefs`,
+  the morning-line switch, so a wipe cannot silently turn a pushed line back on. Readings, doses, photos and settings
+  live in IndexedDB and localStorage and are untouched; the screen says so in Arabic.
+- **It cannot rescue a phone whose build predates the button.** That one has to be cleared once by hand (Safari →
+  website data) or reinstalled. From this deploy on, the `sw.js` stamp makes updates land without anyone pressing
+  anything.
   bugs.webkit.org 225298 and 321436; MDN/WebKit behaviour for `capture` and file inputs on iOS.
 
 ## ADR-013 — Reading a meter display on the phone, and what it is allowed to say

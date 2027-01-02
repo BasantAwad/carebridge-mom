@@ -35,6 +35,11 @@ export const T = {
   trajNote: 'مقارنة تقريبية بين آخر ١٤ يوم والـ ١٤ يوم قبلهم. مش نصيحة طبية.', range: 'المدة', daysN: n => `${num(n)} ${n >= 3 && n <= 10 ? 'أيام' : 'يوم'}`, num,
   cgWho: 'مين اللي بيتابعك',
   diag: 'حالة التطبيق', readings: 'القياسات', lastReadings: 'آخر القياسات', showReading: 'شوف القياس', cgMarkTaken: 'ماما خدت الدوا', diagOutbox: 'تسجيلات مستنية الإرسال', diagRejected: 'تسجيلات ما اتقبلتش', diagLastSync: 'آخر مزامنة', diagServer: 'السيرفر', diagPush: 'تذكيرات الدوا',
+  // Which build this phone is running, and the one way out of a stale service-worker shell (ADR-013).
+  diagBuild: 'نسخة التطبيق', diagBuilt: 'وقت البناء', buildDev: 'نسخة تطوير', diagRefresh: 'إعادة الفحص',
+  updateApp: 'تحديث التطبيق',
+  updateAppHint: 'بينزّل نسخة جديدة من التطبيق على التليفون ده. مش بيمسح قياساتك ولا أدويتك ولا صورك.',
+  updateOffline: 'التحديث محتاج نت. جرّبي تاني لما النت يرجع.',
   diagRole: 'الدور', diagThr: 'الحدود الطبية', ok: 'شغال', down: 'مش متصل', never: 'لسه', thrReviewed: 'اتراجعت من دكتور', thrUnreviewed: 'افتراضية، لسه ما اتراجعتش',
   pushOn: 'شغالة', pushOff: 'مش شغالة', pushNA: 'مش مدعومة', agoMin: n => `من ${n} دقيقة`, agoHr: n => `من ${n} ساعة`, agoDay: n => `من ${n} يوم`, justNow: 'دلوقتي', retry: 'تحديث',
   drugHint: 'اقتراحات من قاعدة بيانات عامة. اتأكد من العلبة.', drugUnavailable: 'البحث مش متاح دلوقتي (السيرفر أوفلاين). تقدر تكتب الاسم بإيدك.',

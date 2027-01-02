@@ -26,6 +26,13 @@ jobs:
           else
             printf '{"caregiver_phone":"%s"}\n' "$CAREGIVER_PHONE" > web/config.json
           fi
+      # The build stamp comes from the commit being built, never from a string someone typed (ADR-013). The trailing
+      # comment in sw.js is what makes a phone notice a deploy at all: a byte-identical service worker is not
+      # reinstalled, so without it a code-only deploy keeps serving the old shell from the cache.
+      - name: Stamp the build
+        run: |
+          printf 'export const BUILD = { commit: "%s", built_at: "%s" };\n' "${GITHUB_SHA::7}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > web/src/build-info.js
+          printf '\n// build %s\n' "${GITHUB_SHA::7}" >> web/sw.js
       - run: cp shared/thresholds.default.json web/thresholds.default.json && cp shared/greetings.json web/greetings.json && cp shared/drug_catalog.seed.json web/drug_catalog.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
