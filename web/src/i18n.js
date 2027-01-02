@@ -4,13 +4,14 @@
 const cgWord = () => { try { return JSON.parse(localStorage.getItem('cbm_ui') || '{}').cg || 'بنتي'; } catch { return 'بنتي'; } };
 const num = n => Number(n).toLocaleString('ar-EG');
 const cgIsF = () => cgWord() !== 'ابني';   // verb agreement for the two words we offer
+// In body text the app speaks TO the mother, so the word takes her possessive: بنتي (my daughter, on the dialer) -> بنتك (your daughter).
+const cgTo = () => (cgIsF() ? 'بنتك' : 'ابنك');
 export const T = {
   appName: 'رعاية ماما',
   home: 'الرئيسية',
   dueNow: 'مواعيد الدوا دلوقتي',
   addMed: 'إضافة فيتامين أو دوا',
   logReading: 'تسجيل قياس (ضغط / سكر)',
-  askAssistant: 'اسأل المساعد الصوتي',
   get emergency() { return `طوارئ / اتصل ب${cgWord()}`; },
   taken: 'خدت الدوا',
   skip: 'تخطي',
@@ -26,7 +27,7 @@ export const T = {
       CRITICAL_HIGH: `القراءة عالية جدًا — ${cg} ${v} فورًا`, CRITICAL_LOW: `القراءة واطية جدًا — ${cg} ${v} فورًا` }; },
   sevShort: { NORMAL: 'طبيعي', WARNING_HIGH: 'عالي', CRITICAL_HIGH: 'عالي جدًا', CRITICAL_LOW: 'واطي جدًا' },
   get callSon() { return `اتصل ب${cgWord()}`; },
-  savedOk: 'تم الحفظ ✓', doseOk: 'تم تسجيل الدواء ✓', medAdded: 'تمت الإضافة، ابنك هيراجعها',
+  savedOk: 'تم الحفظ ✓', doseOk: 'تم تسجيل الدواء ✓', get medAdded() { return `تمت الإضافة، ${cgTo()} ${cgIsF() ? 'هتراجعها' : 'هيراجعها'}`; },
   confirmReading: 'الرقم ده عالي أو واطي قوي. هل الرقم صح؟', confirmYes: 'أيوه، الرقم صح', confirmAgain: 'لأ، هقيس تاني',
   rejectedTitle: 'تسجيلات ما اتقبلتش', noRejected: 'مفيش حاجة', clear: 'مسح', editSchedule: 'تعديل الميعاد', graceMin: 'مهلة (دقايق)', days: 'الأيام',
   dayNames: ['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'], byPart: 'الالتزام حسب وقت اليوم',
@@ -41,10 +42,20 @@ export const T = {
   altWarn: 'ده مش بديل موصوف. الأسماء دي بنفس المادة الفعالة والتركيز حسب اسم المنتج بس. اسأل الصيدلي أو الدكتور قبل أي تغيير.',
   get sosSent() { return `وصل التنبيه ل${cgWord()}`; },
   get sendAlert() { return `ابعت تنبيه ل${cgWord()}`; },
-  noMeds: 'مفيش أدوية متسجلة. ابنك هيضيفها.',
+  get noMeds() { return `مفيش أدوية متسجلة. ${cgTo()} ${cgIsF() ? 'هتضيفها' : 'هيضيفها'}.`; },
   offline: 'مفيش إنترنت — هيتبعت لما النت يرجع',
   alerts: 'التنبيهات', medsAndSchedules: 'الأدوية والمواعيد', doctorSummary: 'ملخص للدكتور', print: 'طباعة',
   approve: 'موافقة', reject: 'رفض', ack: 'تم الاطلاع', addSchedule: 'إضافة ميعاد', stock: 'المخزون', newMed: 'إضافة دواء جديد',
+  // The red tile dials her daughter (ADR-010); the SOS beside it is its own action. The number is a setting,
+  // shipped as a default in config.json, so she never has to type it.
+  cgPhone: 'رقم الطوارئ (رقم بنتك)', cgPhoneHint: 'الزرار الأحمر بيتصل بالرقم ده. لو سيبته فاضي هرجع للرقم الأصلي.',
+  cgPhoneReset: 'رجّع الرقم الأصلي', cgPhoneResetDone: 'رجعنا للرقم الأصلي', cgPhoneMissing: 'اكتبي رقمك في الإعدادات',
+  // Photos on a reading or a medication (ADR-011). They stay on this phone: nothing here is uploaded, and no
+  // number or drug name is ever read out of a picture.
+  photoReading: 'صوّر العدّاد (اختياري)', photoMed: 'صوّر العلبة (اختياري)',
+  photoTake: 'صوّر', photoFromLibrary: 'من الصور', photoRetake: 'صوّر تاني', photoRemove: 'امسح الصورة', photoAlt: 'صورة',
+  photoStaysLocal: 'الصورة بتتخزن على التليفون بس. مش بتتبعت للسيرفر ولا لأي حد، ومفيش حاجة بتتقري منها.',
+  photoNotSaved: 'القياس اتسجل، بس الصورة ما اتخزنتش', close: 'اقفل',
   // The morning line (docs/DECISIONS.md ADR-009). The line itself is in shared/greetings.json, not here: the
   // server sends the same words, so the bank has to be readable from both languages.
   greetTitle: 'رسالة الصبح',
@@ -61,7 +72,7 @@ export const T = {
   notifIosInstall: 'على الآيفون التنبيه برّه التطبيق بيشتغل بس لو رعاية ماما متضافة على الشاشة الرئيسية (iOS 16.4 أو أحدث).',
   notifUnsupported: 'المتصفح ده مش بيدعم تنبيهات الويب. التنبيه الصوتي هيشتغل والتطبيق مفتوح.',
   diagAlarm: 'التنبيه الصوتي', alarmReady: 'جاهز', alarmNeedsTap: 'محتاج لمسة واحدة',
-  listen: 'اسمعي', chooseContext: 'اختاري وقت القياس', rejectedNote: 'في تسجيلات السيرفر ما قبلهاش — راجعي ابنك',
+  listen: 'اسمعي', chooseContext: 'اختاري وقت القياس', get rejectedNote() { return `في تسجيلات السيرفر ما قبلهاش — راجعي ${cgTo()}`; },
   signoffWarn: 'تنبيه: حدود الإنذار لم يراجعها الطبيب بعد', noAlerts: 'لا توجد تنبيهات جديدة', loadFail: 'تعذر الاتصال بالسيرفر',
   adherence: 'الالتزام بالدوا', avgBP: 'متوسط الضغط', avgSugar: 'متوسط السكر', prescribed: 'أدوية بروشتة الدكتور',
   otc: 'فيتامينات وأدوية أضافتها ماما', discontinued: 'أدوية متوقفة', last30: 'آخر 30 يوم', trend: 'الاتجاه',
@@ -69,11 +80,11 @@ export const T = {
   disable: 'إيقاف', enable: 'تشغيل', disabledLabel: 'موقوف',
   appearance: 'المظهر', theme: 'الألوان', accent: 'لون التطبيق', textSize: 'حجم الخط', momName: 'اسم الأم (للترحيب)',
   nextDose: 'الدوا الجاي', overdueDose: 'فات ميعاده', todayDoses: 'أدوية النهاردة', allDone: 'ما شاء الله! خلصتي كل أدوية النهاردة',
-  allDoneSub: 'برافو عليكي 💚', noDosesToday: 'مفيش أدوية متسجلة النهاردة', emptyTitle: 'لسه مفيش أدوية', emptyHint: 'ابنك هيضيف أدويتك وهتظهر هنا. تقدري كمان تضيفي فيتامين بنفسك.',
+  allDoneSub: 'برافو عليكي 💚', noDosesToday: 'مفيش أدوية متسجلة النهاردة', emptyTitle: 'لسه مفيش أدوية', get emptyHint() { return `${cgTo()} ${cgIsF() ? 'هتضيف' : 'هيضيف'} أدويتك وهتظهر هنا. تقدري كمان تضيفي فيتامين بنفسك.`; },
   takeNow: 'خدت الدوا',
   takeLate: 'خدته دلوقتي', slotTaken: 'خدتي الدوا ده خلاص ✔', slotMissed: 'فات ميعاده — لسه ما خدتيهوش',
   slotSkipped: 'انتي قلتِ مش هتاخديه', skipConfirm: 'متأكدة إنك مش هتاخدي الجرعة دي؟',
   skipYes: 'أيوه، مش هاخدها', skipNo: 'لأ، رجّعيني', notYet: 'لسه ميعاده ما جاش',
   notSaved: 'القراءة مش محفوظة — جرّبي تاني', get sosFailed() { return `التنبيه ما اتوصلش — اتصل ب${cgWord()} دلوقتي`; }, previewText: 'ده شكل الكلام بالحجم ده',
-  setup: 'الإعدادات', serverUrl: 'عنوان السيرفر', token: 'رمز الدخول', comingSoon: 'قريبًا',
+  setup: 'الإعدادات', serverUrl: 'عنوان السيرفر', token: 'رمز الدخول',
 };

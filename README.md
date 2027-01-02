@@ -12,7 +12,9 @@ I built it for my mother. She is Egyptian, she reads Arabic, and she is not goin
 
 - **Due medications**, with a double-dose guard so a second tap cannot log a dose twice, and a **dose alarm** that rings when a dose's time arrives and it is not logged (see below).
 - **Blood pressure and glucose** entry, with server-side severity so the phone cannot decide alone what counts as dangerous.
-- **SOS**, one button, straight to the caregiver. It only says it was delivered when the server answered; with no connection it tells her to call instead.
+- **A red button that actually dials.** The emergency tile is a real `tel:` link to her daughter's number, so one tap opens the phone's own dialer with the number in it: no app in between, nothing to copy. The number ships as a default in `web/config.json` and is a setting on the phone (الإعدادات), so she never types it and it can be changed without touching the code.
+- **SOS**, its own separate action beside it: one tap, straight to the caregiver through the server. It only says it was delivered when the server answered; with no connection it tells her to call instead.
+- **A photo with a reading or a medication** (optional): the camera opens directly, the picture is stored with that record as a small thumbnail she can tap to see bigger, retake or remove. It stays on her phone: it is never uploaded, and nothing is read out of it (no OCR).
 - **Offline first.** Doses and readings work with no connection and queue until the phone is back. The caregiver screens need a connection and say so rather than showing an empty alert list.
 - **Caregiver screens**, push reminders, refill alerts, and an alert when the phone goes quiet.
 - **Reading history** for both roles, so an alert saying "open the app to review the reading" leads somewhere.
@@ -47,6 +49,32 @@ can land up to about a minute late).
 What the app does about that gap: the server marks an unlogged dose `MISSED` and alerts the caregiver, the due list is
 always on the home screen, and the alarm rings when she reopens the app if the dose is still inside the 30-minute ring
 window. Older doses show as overdue rather than ringing.
+
+## The red button, the camera, and the voice tile that is not there
+
+**The call.** `tel:+201093851893` from an `<a href>`, not a button that runs JavaScript: iOS opens the Phone app from
+the link itself, in Safari and in the installed Home Screen app. iOS asks its own "call this number?" first, which is
+the phone's confirmation, not the app's. The number is `caregiver_phone` in `web/config.json` (the owner's own number,
+so her mother never has to type it), and الإعدادات shows it, changes it, and puts the default back. If the file cannot
+be read and nothing was set, the tile opens Settings and says to write the number rather than showing a link that
+dials nothing. SOS is deliberately a different tile: it reaches her daughter through the server and never pretends a
+call happened.
+
+**The camera.** `<input type="file" accept="image/*" capture="environment">` opens the camera app directly on iOS,
+including in the installed Home Screen app; «من الصور» beside it is a plain input for a picture she already has. The
+picture is re-encoded to a JPEG with a 1280 px long edge (a 4 MB camera photo becomes ~150 KB) and stored in
+IndexedDB under the reading or the medication it belongs to. **Nothing leaves the phone:** it is not in the sync
+outbox, not in a push, not on the server, and the doctor summary cannot show it, so show the phone at the appointment.
+The app never reads a number or a drug name out of a picture: the value is always the one she typed.
+
+**The voice tile is gone.** The home screen used to show «اسأل المساعد الصوتي» with «قريبًا» on it. It was removed
+rather than shipped as a button that does nothing, because on her iPhone there is no honest way to do it: Apple's own
+tracker still lists speech recognition as unavailable in web apps added to the Home Screen (WebKit bug 225298,
+resolved LATER), Safari needs Siri or Dictation enabled for the API to exist at all, an installed app asks for the
+microphone again on every cold launch, and where it does start it can hang with no result and no error (bug 321436).
+Recognition would also be the system's, not the app's: the app cannot promise an elderly woman's voice stays on the
+phone, and that promise is the whole point. The compliant path is the Phase 3 self-hosted transcription on the
+owner's PC, which needs a labelled Egyptian-Arabic eval set that does not exist yet. See `docs/DECISIONS.md` ADR-012.
 
 ## The morning line
 
@@ -105,9 +133,9 @@ Open `http://localhost:5173`, then Settings, point the server at `http://localho
 
 ## Status
 
-Working and tested: the Arabic RTL PWA, medication scheduling with the double-dose guard, the dose alarm (local siren while open, Web Push while closed), the morning line, BP and glucose entry, SOS, offline outbox sync, the FastAPI backend with server-side severity and missed-dose detection, caregiver screens, Web Push, refill and stale-phone alerts, the printable summary, and backups. 205 tests (97 backend, 108 web), plus a real-Chrome end-to-end smoke test. CI and the Pages deploy are green.
+Working and tested: the Arabic RTL PWA, medication scheduling with the double-dose guard, the dose alarm (local siren while open, Web Push while closed), the morning line, BP and glucose entry, the one-tap call and the separate SOS, a photo on a reading or a medication (kept on the phone), offline outbox sync, the FastAPI backend with server-side severity and missed-dose detection, caregiver screens, Web Push, refill and stale-phone alerts, the printable summary, and backups. 215 tests (97 backend, 118 web), plus a real-Chrome end-to-end smoke test. CI and the Pages deploy are green.
 
-Not done: the drug catalog and interaction rules, the voice and photo features, and testing on a real iPhone and a real Samsung. The alarm and the morning line are verified in code and in tests, **not yet on her actual phones**: see `docs/OPEN_QUESTIONS.md`. `docs/ROADMAP.md` has the order.
+Not done: the drug catalog and interaction rules, voice input (removed on purpose, ADR-012), OCR, and testing on a real iPhone and a real Samsung. The alarm and the morning line are verified in code and in tests, **not yet on her actual phones**: see `docs/OPEN_QUESTIONS.md`. `docs/ROADMAP.md` has the order.
 
 ## Docs, in reading order
 

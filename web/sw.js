@@ -1,13 +1,14 @@
 // App-shell cache: the UI opens with no network. API calls are NEVER cached (health data freshness).
-const CACHE = 'cbm-shell-v10';
+const CACHE = 'cbm-shell-v11';
 // Her own choices, kept across shell upgrades: the morning line's on/off lives here so a pushed greeting can be
 // stopped on the phone itself, without waiting for the server to hear about it.
 const PREFS = 'cbm-prefs';
-const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'thresholds.default.json', 'greetings.json', 'drug_catalog.json',
+const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'thresholds.default.json', 'greetings.json', 'drug_catalog.json', 'config.json',
   'src/app.js', 'src/api.js', 'src/appearance.js', 'src/alarm.js', 'src/alarm-logic.js', 'src/audio.js', 'src/catalog.js',
   'src/dom.js', 'src/icons.js', 'src/theme.js', 'src/ui-logic.js', 'src/caregiver.js', 'src/db.js', 'src/guard.js', 'src/i18n.js', 'src/push.js',
   'src/greeting.js', 'src/greeting-logic.js',
-  'src/speech.js', 'src/sync.js', 'src/thresholds.js', 'src/util.js', 'src/chart.js', 'src/rejected.js', 'src/diagnostics.js', 'src/drugs.js', 'src/readings.js'];
+  'src/speech.js', 'src/sync.js', 'src/thresholds.js', 'src/util.js', 'src/chart.js', 'src/rejected.js', 'src/diagnostics.js', 'src/drugs.js', 'src/readings.js',
+  'src/caregiver-phone.js', 'src/photo.js'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(

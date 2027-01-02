@@ -28,13 +28,13 @@ An offline-first, elderly-friendly medication and vital-sign companion for one p
 ## 3. Functional requirements and status
 | ID | Requirement | Status |
 |---|---|---|
-| F1 | Home with max 5 actions (due meds, add med, log reading, assistant, emergency) | ✅ (assistant placeholder) |
+| F1 | Home with max 5 actions (due meds, add med, log reading, the call, SOS) | ✅ (the voice placeholder is removed: ADR-012) |
 | F2 | Due list with big Taken/Skip, per-slot double-dose guard, "taken today?" answer from logs | ✅ |
 | F3 | BP/glucose manual entry, instant offline severity feedback, implausible values rejected | ✅ |
 | F4 | Server recomputes severity; CRITICAL/WARNING → caregiver push + stored alert | ✅ |
 | F5 | Missed-dose detection after grace period, no back-fill, idempotent | ✅ |
 | F6 | Patient-added meds forced to `PENDING_CAREGIVER_REVIEW`; caregiver approve/reject | ✅ |
-| F7 | SOS: one-tap alert (CRITICAL) + `tel:` call to caregiver | ✅ |
+| F7 | SOS: one-tap alert (CRITICAL) **and** a separate one-tap `tel:` call to the caregiver, the number shipped as a default and editable in Settings | ✅ code · ⬜ dialer on her iPhone unverified (ADR-010) |
 | F8 | Offline-first outbox, idempotent sync, rejected-event store | ✅ |
 | F9 | Reminders to mom (Web Push T+0, T+15) | ✅ implemented · ⬜ real-device verification |
 | F10 | Caregiver UI (approvals, schedules, alerts, doctor summary) | ✅ (schedule edit/delete ⬜) |
@@ -42,8 +42,9 @@ An offline-first, elderly-friendly medication and vital-sign companion for one p
 | F12 | Drug catalog + autocomplete + interaction warnings | ✅ engines · ⬜ real data (ships empty by design) |
 | F13 | Doctor-visit summary (printable) + trajectory | ✅ basic · ⬜ charts/heatmap |
 | F16 | Stale-phone (dead-man's switch) alert; read-aloud; tap chime; backups | ✅ |
-| F14 | Photo-to-schedule / photo-to-reading with HITL | ⬜ P3 |
-| F15 | Egyptian-Arabic voice Q&A, template answers | ⬜ P3 |
+| F14 | A photo attached to a reading or a medication, kept on the phone, with retake/remove | ✅ no extraction (ADR-011) · ⬜ camera on her iPhone unverified |
+| F14b | Photo → value (OCR/VLM) with HITL | ⬜ P3 (P3-0 eval set still empty) |
+| F15 | Egyptian-Arabic voice Q&A, template answers | ⬜ P3 — the device-side tile was removed (ADR-012); self-hosted STT is the only compliant path |
 
 ## 4. Architecture
 ```

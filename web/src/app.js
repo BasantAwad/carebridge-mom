@@ -22,6 +22,8 @@ import { rejectedScreen } from './rejected.js';
 import { fetchReadings, readingsTable } from './readings.js';
 import { diagnosticsScreen } from './diagnostics.js';
 import { greetingCard, loadGreetingBank } from './greeting.js';
+import { defaultPhone, displayPhone, loadCaregiverPhone, loadConfigPhone, resetCaregiverPhone, saveCaregiverPhone, telHref } from './caregiver-phone.js';
+import { deletePhoto, getPhoto, photoField, photoMap, photoThumb, photoViewer, savePhoto } from './photo.js';
 
 const root = document.getElementById('app');
 let thresholds;
@@ -126,6 +128,35 @@ function emptyCard(title, hint) {
   return h('div', { className: 'card empty' }, icon('pill', 56), h('h2', { textContent: title }), h('p', { className: 'muted', textContent: hint }));
 }
 
+/** The red tile is a real tel: link, not a button that runs a function: iOS opens the dialer from the anchor
+ *  itself, in Safari and in the installed Home Screen app. One tap, then the phone's own "call this number?".
+ *  Its icon and label are pointer-events:none in styles.css, because a child that swallows the tap is the usual
+ *  reason a tel: link "does nothing" on iOS. The number comes from Settings, defaulted in config.json (ADR-010). */
+function callTile() {
+  const phone = loadCaregiverPhone(), href = telHref(phone);
+  if (!href) return tile('alert', T.emergency, setupScreen, 'danger wide', T.cgPhoneMissing);
+  const shown = displayPhone(phone);
+  const a = h('a', { className: 'tile danger wide', href, onclick: () => chime() },
+    icon('alert', 40),
+    h('span', { className: 'tile-text' },
+      h('span', { className: 'tile-label', textContent: T.emergency }),
+      // dir=ltr: inside Arabic text the bidi algorithm otherwise renders +201093851893 as 201093851893+
+      h('span', { className: 'tile-sub', dir: 'ltr', textContent: shown })));
+  a.setAttribute('aria-label', `${T.emergency} — ${shown}`);
+  return a;
+}
+
+/** SOS is its own action, deliberately not the same tile as the call: it tells her daughter through the server,
+ *  and it only says it was delivered when the server answered. With no connection it says to call instead. */
+function sosTile() {
+  return tile('bell', T.sendAlert, async () => {
+    chime();
+    await enqueue('sos', { id: uuid() });
+    const r = await flushOutbox();
+    toast(sosDelivered(r) ? T.sosSent : T.sosFailed, 8000);
+  }, 'sos wide');
+}
+
 async function home() {
   if (role === 'CAREGIVER') return goCgMenu();
   const now = new Date(), settings = loadSettings();
@@ -152,8 +183,8 @@ async function home() {
       tile('pill', T.dueNow, dueScreen, 'primary wide'),
       tile('plus', T.addMed, () => addMedScreen()),
       tile('pulse', T.logReading, readingScreen),
-      tile('mic', T.askAssistant, () => alert(T.comingSoon), 'soon wide', T.comingSoon),
-      tile('alert', T.emergency, emergencyScreen, 'danger wide')),
+      callTile(),
+      sosTile()),
     h('div', { className: 'row' },
       h('button', { className: 'link', textContent: T.appearance, onclick: () => appearanceScreen({ show, back: home }) }),
       h('button', { className: 'link', textContent: T.setup, onclick: setupScreen })),
@@ -175,6 +206,9 @@ async function dueScreen() {
       h('p', { className: `status ${st.taken ? 'ok' : 'warn'}` }, icon(st.taken ? 'check' : 'clock', 24), st.taken ? T.alreadyTaken : T.notTakenYet),
       h('button', { className: 'link', textContent: T.listen, onclick: () => speak(`${m.name_ar || m.name_en}. ${m.instructions_ar}. ${st.taken ? T.alreadyTaken : T.notTakenYet}`) }),
     );
+    const medPhoto = await getPhoto('medication', m.medication_id);
+    if (medPhoto) card.append(photoThumb(medPhoto, { label: T.photoMed, onClick: () => photoViewer(medPhoto, {
+      onRemove: async () => { await deletePhoto('medication', m.medication_id); dueScreen(); } }) }));
     for (const s of mine) {
       const slot = slotToUtcIso(s.scheduled_time_local);
       const guard = canLogDose(logs, s.schedule_id, slot);
@@ -220,6 +254,7 @@ function readingScreen() {
     h('option', { value: 'AFTER_MEAL_2H', textContent: T.afterMeal }), h('option', { value: 'UNKNOWN', textContent: T.unknownCtx }));
   const msg = h('p', { className: 'msg' });
   const box = h('div', {});
+  const photo = photoField({ label: T.photoReading });   // the meter display, if she wants it with the reading
   const save = async (confirmed = false) => {
     if (!thresholds) await loadThresholds();               // the bundled copy may just not have loaded yet
     if (!thresholds) { msg.textContent = T.notSaved; return; }   // say it was NOT saved; never "will be sent later"
@@ -234,11 +269,16 @@ function readingScreen() {
       return;
     }
     box.replaceChildren();
+    const id = uuid();
     await writeAndQueue('measurements', isBP
-      ? { id: uuid(), metric_type: 'BLOOD_PRESSURE', primary_value: v('sys'), secondary_value: v('dia'), pulse_bpm: v('pulse') || null,
+      ? { id, metric_type: 'BLOOD_PRESSURE', primary_value: v('sys'), secondary_value: v('dia'), pulse_bpm: v('pulse') || null,
           unit: 'mmHg', capture_method: 'MANUAL', measured_at_utc: new Date().toISOString() }
-      : { id: uuid(), metric_type: 'BLOOD_GLUCOSE', primary_value: v('glu'), unit: 'mg/dL', meal_context: ctx.value,
+      : { id, metric_type: 'BLOOD_GLUCOSE', primary_value: v('glu'), unit: 'mg/dL', meal_context: ctx.value,
           capture_method: 'MANUAL', measured_at_utc: new Date().toISOString() }, 'health_measurement');
+    // The photo belongs to the reading it was taken for. It is stored after the numbers, so a photo that fails
+    // never costs her the reading; the photo itself never leaves the phone (ADR-011).
+    const shot = photo.shot();
+    if (shot) { try { await savePhoto('measurement', id, shot); photo.clear(); } catch { toast(T.photoNotSaved, 6000); } }
     msg.textContent = T.sev[sev] || '';
     msg.className = `msg ${sev}`;
     flushOutbox(); toast(T.savedOk); fillHistory();
@@ -248,10 +288,13 @@ function readingScreen() {
   kind.onchange = () => { bpBox.hidden = kind.value !== 'BP'; gBox.hidden = kind.value === 'BP'; };
   const history = h('section', {}, h('h2', { textContent: T.lastReadings }));
   const fillHistory = async () => {
-    try { history.replaceChildren(h('h2', { textContent: T.lastReadings }), readingsTable(await fetchReadings(14, 10))); }
-    catch { /* offline: leave the heading alone */ }
+    try {
+      const rows = await fetchReadings(14, 10);
+      const photos = await photoMap('measurement', rows.map(r => r.measurement_id));   // only this phone's photos
+      history.replaceChildren(h('h2', { textContent: T.lastReadings }), readingsTable(rows, photos));
+    } catch { /* offline: leave the heading alone */ }
   };
-  show(h('h1', { textContent: T.logReading }), kind, bpBox, gBox, btn(T.save, () => save(false), 'green'), msg, box, history, btn(T.back, home));
+  show(h('h1', { textContent: T.logReading }), kind, bpBox, gBox, photo.el, btn(T.save, () => save(false), 'green'), msg, box, history, btn(T.back, home));
   fillHistory();
 }
 
@@ -278,6 +321,7 @@ async function addMedScreen() {
       chosen = it; name.value = it.brand_ar || it.brand_en; strength.value = (it.strengths || [])[0] || strength.value; sugg.replaceChildren();
     }, 'small')));
   };
+  const photo = photoField({ label: T.photoMed });
   const save = async () => {
     if (!name.value.trim() || !strength.value.trim()) return;
     const id = uuid();
@@ -285,30 +329,25 @@ async function addMedScreen() {
       strength: strength.value.trim(), instructions_ar: how.value.trim() || '—', is_active: 1,
       generic_ingredient: chosen?.generic || null, interaction_tags: chosen?.tags || [],
       approval_status: 'PENDING_CAREGIVER_REVIEW', source_type: 'OTC_SELF_ADDED' }, 'medication');
-    flushOutbox(); toast(T.medAdded); home();
+    let photoSaved = true;
+    const shot = photo.shot();
+    if (shot) { try { await savePhoto('medication', id, shot); } catch { photoSaved = false; } }   // stays on this phone
+    flushOutbox(); toast(photoSaved ? T.medAdded : T.photoNotSaved, photoSaved ? 2600 : 6000); home();
   };
-  show(h('h1', { textContent: T.addMed }), name, sugg, srv, strength, how, btn(T.save, save, 'green'), btn(T.back, home));
-}
-
-function emergencyScreen() {
-  const phone = localStorage.getItem('cbm_son_phone') || '';
-  // The old version said "your daughter has been told" the moment the button was tapped, even with no network.
-  const sos = async () => {
-    await enqueue('sos', { id: uuid() });
-    const r = await flushOutbox();
-    toast(sosDelivered(r) ? T.sosSent : T.sosFailed, 8000);
-  };
-  show(h('h1', { textContent: T.emergency }),
-    phone ? h('a', { className: 'big red', href: `tel:${phone}`, textContent: T.callSon }) : h('p', { className: 'warn', textContent: T.setup }),
-    btn(T.sendAlert, sos, 'red'), btn(T.back, home));
+  show(h('h1', { textContent: T.addMed }), name, sugg, srv, strength, how, photo.el, btn(T.save, save, 'green'), btn(T.back, home));
 }
 
 function setupScreen() {
   const url = h('input', { value: cfg.url, placeholder: 'https://…' });
   const tok = h('input', { value: cfg.token, type: 'password' });
-  const phone = h('input', { value: localStorage.getItem('cbm_son_phone') || '', type: 'tel', placeholder: '+20…' });
-  show(h('h1', { textContent: T.setup }), h('label', {}, T.serverUrl, url), h('label', {}, T.token, tok), h('label', {}, T.callSon, phone),
-    btn(T.save, async () => { cfg.set(url.value.trim(), tok.value.trim()); localStorage.setItem('cbm_son_phone', phone.value.trim());
+  // The emergency number is a setting, not a value buried in the code: it ships as a default in config.json and
+  // she can change it here, or put the default back with one tap (ADR-010).
+  const phone = h('input', { value: loadCaregiverPhone(), type: 'tel', inputMode: 'tel', placeholder: defaultPhone() || '+20…' });
+  show(h('h1', { textContent: T.setup }),
+    h('label', {}, T.cgPhone, phone, h('p', { className: 'small-note', textContent: T.cgPhoneHint })),
+    btn(T.cgPhoneReset, () => { phone.value = resetCaregiverPhone(); toast(T.cgPhoneResetDone); }, 'ghost'),
+    h('label', {}, T.serverUrl, url), h('label', {}, T.token, tok),
+    btn(T.save, async () => { cfg.set(url.value.trim(), tok.value.trim()); saveCaregiverPhone(phone.value);
       await detectRole(); await pullDown(); home(); }, 'green'),
     role === 'PATIENT' ? btn(T.enablePush, async () => { try { alert((await enablePush()) === 'OK' ? T.pushOk : T.pushFail); } catch { alert(T.pushFail); } }) : '',
     btn(T.diag, () => diagnosticsScreen({ show, back: setupScreen }), 'ghost'),
@@ -340,6 +379,7 @@ setInterval(() => {
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
 await loadThresholds();
 await loadGreetingBank();   // the morning line's words; also precached by the service worker, so this works offline
+await loadConfigPhone();    // the emergency tile's default number, then whatever the family set on this phone
 await detectRole();
 home();
 flushOutbox(); refreshData();

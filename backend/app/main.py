@@ -188,7 +188,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         days, limit = max(1, min(days, 365)), max(1, min(limit, 500))
         since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
         rows = conn.execute(
-            "SELECT metric_type,primary_value,secondary_value,pulse_bpm,unit,meal_context,severity_level,"
+            # measurement_id is returned so the phone can attach the photo it took of the meter to this row
+            # (the photo itself stays on the phone: docs/DECISIONS.md ADR-011).
+            "SELECT measurement_id,metric_type,primary_value,secondary_value,pulse_bpm,unit,meal_context,severity_level,"
             "capture_method,measured_at_utc FROM health_measurements WHERE measured_at_utc>=? "
             "ORDER BY measured_at_utc DESC LIMIT ?", (since, limit)).fetchall()
         return [dict(r) for r in rows]

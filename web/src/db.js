@@ -1,13 +1,16 @@
 // Thin IndexedDB wrapper (offline-first local store + sync outbox). Browser-only; not unit-tested in Node.
-const DB = 'carebridge', VER = 1;
-const STORES = ['dose_logs', 'measurements', 'medications', 'schedules', 'outbox', 'rejected'];
+const DB = 'carebridge', VER = 2;
+// `photos` joined in v2: pictures for a reading or a medication, kept on this phone only (docs/DECISIONS.md ADR-011).
+const STORES = ['dose_logs', 'measurements', 'medications', 'schedules', 'outbox', 'rejected', 'photos'];
 
 let _db;
 function open() {
   if (_db) return _db;
   _db = new Promise((res, rej) => {
     const r = indexedDB.open(DB, VER);
-    r.onupgradeneeded = () => STORES.forEach(s => r.result.createObjectStore(s, { keyPath: 'id' }));
+    r.onupgradeneeded = () => STORES.forEach(s => {   // guard: v1 -> v2 must not recreate the stores it already has
+      if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' });
+    });
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
   });
@@ -24,6 +27,7 @@ const tx = async (store, mode, fn) => {
 export const put = (store, v) => tx(store, 'readwrite', s => s.put(v));
 export const del = (store, id) => tx(store, 'readwrite', s => s.delete(id));
 export const all = (store) => tx(store, 'readonly', s => s.getAll());
+export const get = (store, id) => tx(store, 'readonly', s => s.get(id));
 
 export const uuid = () => crypto.randomUUID();
 

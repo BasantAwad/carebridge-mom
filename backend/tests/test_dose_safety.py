@@ -106,3 +106,5 @@ def test_measurements_can_be_read_back(env):
     for h in (P, C):
         rows = client.get("/v1/measurements?days=7", headers=h).json()
         assert rows and rows[0]["primary_value"] == 190 and rows[0]["severity_level"] == "CRITICAL_HIGH"
+        # the id the phone generated: the app joins its local photo to this row by it (ADR-011)
+        assert rows[0]["measurement_id"] == "bp1"

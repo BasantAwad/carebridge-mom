@@ -1,0 +1,4 @@
+{
+  "_comment": "Defaults for this deployment of the installed app. Nothing in this file leaves the phone. caregiver_phone is the number the red emergency tile dials: the owner's own number, so her mother never has to type it. Settings can change it on the phone (docs/DECISIONS.md ADR-010).",
+  "caregiver_phone": "+201093851893"
+}

@@ -53,10 +53,20 @@ button.link { background:none; border:0; min-height:64px; padding:0 var(--s4); c
 .tile { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:var(--s2); min-height:136px; padding:var(--s4); text-align:center;
   background:var(--card); color:var(--text); border:2px solid var(--line); border-radius:var(--r); box-shadow:var(--shadow); font-weight:700; transition:transform .08s ease; }
 .tile svg { color:var(--accent); } .tile-sub { font-weight:600; color:var(--muted); font-size:.85em; }
+/* A child element that eats the tap is the usual reason a tel: link "does nothing" on iOS: the emergency tile is
+   an <a href="tel:">, so nothing inside it may be its own hit target. */
+.tile svg, .tile span { pointer-events:none; }
+a.tile { text-decoration:none; }
 .tile.wide { grid-column:1 / -1; flex-direction:row; min-height:88px; gap:var(--s4); }
 .tile.primary { background:var(--accent); color:var(--on-accent); border-color:transparent; } .tile.primary svg { color:var(--on-accent); }
 .tile.danger { background:var(--danger); color:var(--on-status); border-color:transparent; } .tile.danger svg { color:var(--on-status); }
-.tile.soon { border-style:dashed; box-shadow:none; color:var(--muted); } .tile.soon svg { color:var(--muted); }
+/* the number under the label: on a filled tile the muted grey fails contrast (it did, on the dark theme) */
+.tile.danger .tile-sub, .tile.primary .tile-sub, .tile.sos .tile-sub { color:inherit; }
+.tile-text { display:flex; flex-direction:column; align-items:flex-start; gap:2px; min-width:0; }
+.tile.danger .tile-sub { font-variant-numeric:tabular-nums; white-space:nowrap; }
+/* SOS: the same danger colour, but an outline: two filled red tiles side by side would compete with each other,
+   and the call is the one that has to be found first. */
+.tile.sos { background:var(--card); color:var(--danger); border-color:var(--danger); } .tile.sos svg { color:var(--danger); }
 
 /* rows, badges, status */
 .row { display:flex; gap:var(--s3); align-items:center; flex-wrap:wrap; } .time { font-size:1.3em; font-weight:800; font-variant-numeric:tabular-nums; }
@@ -111,6 +121,23 @@ table { width:100%; border-collapse:collapse; background:var(--card); } td { bor
 .card.greet { background:var(--accent-soft); border-color:transparent; box-shadow:none; padding:var(--s4) var(--s6);
   border-inline-start:6px solid var(--accent); }   /* a note in the margin, not another status card */
 .card.greet p { font-weight:700; }
+
+/* photos on a reading or a medication (kept on this phone; src/photo.js) */
+.photo-field { display:flex; flex-direction:column; gap:var(--s2); }
+.photo-label { font-weight:700; }
+.photo-row { display:flex; align-items:center; gap:var(--s3); flex-wrap:wrap; }
+.photo-actions { display:flex; gap:var(--s2); flex-wrap:wrap; }
+.thumb { display:inline-flex; align-items:center; justify-content:center; min-width:64px; min-height:64px; padding:var(--s1);
+  background:var(--card); border:2px solid var(--line); border-radius:16px; }
+.thumb img { display:block; width:96px; height:72px; object-fit:cover; border-radius:10px; }
+.viewer { position:fixed; inset:0; z-index:90; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:var(--s3);
+  padding:max(var(--s6),env(safe-area-inset-top)) var(--s4) max(var(--s6),env(safe-area-inset-bottom)); background:rgba(0,0,0,.9); }
+.viewer img { max-width:100%; max-height:62vh; border-radius:var(--r); background:#fff; object-fit:contain; }
+.viewer .small-note { color:#fff; }
+/* one button per line: three side by side at the largest text size squeezed the labels into each other */
+.viewer-actions { display:flex; flex-direction:column; gap:var(--s2); width:100%; max-width:520px; }
+.viewer-actions button.big { width:100%; }
+.viewer-actions button.big.ghost { color:#fff; border-color:#fff; }
 
 /* a11y */
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline:4px solid var(--accent); outline-offset:3px; }

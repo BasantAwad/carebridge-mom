@@ -72,3 +72,68 @@ The owner asked for small affectionate notifications in Egyptian Arabic («صب�
   the per-device setting (`cbm_ui.greet`), a `cbm-prefs` cache entry the service worker reads before showing a
   pushed line, and a queued `greeting_pref` event the server applies to `kv('greeting')`.
 - **Cost.** No new dependency, no schema change: `kv`, the outbox, the sync event and the push path already exist.
+
+## ADR-010 — The red button dials: a `tel:` link, and the number is a setting with a shipped default
+The owner asked for her own number to be in the app so that, when her mother taps the emergency button, "it goes to
+her phone call and actually calls" (2027-01-02).
+- **Mechanism.** The emergency tile is an `<a href="tel:+201093851893">`, not a button with a handler. iOS opens the
+  Phone app from the link itself, in Safari and in the installed Home Screen app, and shows its own "call this
+  number?" before dialling. Nothing in the app can dial without that confirmation, and nothing pretends to.
+- **Two traps that make `tel:` links "do nothing" on iOS, both avoided:** a child element inside the link that
+  becomes its own hit target (the SVG and the label are `pointer-events:none` in `styles.css`), and a bare
+  non-E.164 number beside Arabic text, which the bidi algorithm reorders (`dir="ltr"` and a grouped display form).
+- **The number is data, not code.** `web/config.json` → `caregiver_phone`, read once at startup and precached by the
+  service worker. Settings shows it, changes it per phone (`localStorage cbm_cg_phone`) and puts the default back.
+  `AGENTS.md` §2 forbids phone numbers in code, tests and fixtures; this is the owner's own number, which she already
+  publishes on her CV, LinkedIn and portfolio, it lives in a data file rather than in code, and the alternative —
+  her mother typing it, or a dead button — is worse. **Recorded as an explicit owner-requested exception.** If it
+  ever needs to leave the repo, the one line moves to a GitHub Actions secret and the deploy writes `config.json`.
+- **No usable number, no link.** If `config.json` cannot be read and nothing was set, the tile is a button that opens
+  Settings and says to write the number: never a link that opens an empty dialer.
+- **SOS stays separate** (the owner's explicit instruction): its own tile, server-side delivery, and it only says
+  "delivered" when the server answered. The two emergency actions no longer share one screen.
+- **Unverified:** that her iPhone opens the dialer from the installed app. WebKit's iOS 7 bug (non-web schemes dead in
+  standalone mode) was fixed long ago, but it is a device test, not a code claim: `OPEN_QUESTIONS.md`.
+
+## ADR-011 — Photos stay on the phone, and nothing reads them
+Readings and medications can carry a photo (a meter display, a box). The owner asked for the camera to open directly,
+for the picture to belong to the record, and for the app to be honest about it.
+- **Capture.** `<input type="file" accept="image/*" capture="environment">` opens the camera app directly on iOS,
+  installed app included; «من الصور» beside it is a plain `accept="image/*"` input, which on iOS offers Photo Library /
+  Take Photo / Choose File. No `getUserMedia`, no camera permission prompt, no preview to build.
+- **Storage.** Re-encoded through a canvas to a JPEG with a 1280 px long edge and 0.72 quality (a 4 MB camera photo
+  becomes ~150 KB), then stored in the IndexedDB `photos` store keyed `measurement:<id>` / `medication:<id>`. The
+  canvas also normalises EXIF rotation and iOS's HEIC.
+- **Privacy.** The photo is never put in the outbox, never sent to the server, never in a push. `SAFETY.md` §4 allows
+  "local or the owner's server"; this takes the stricter half. Consequence, stated in the UI and the README: the
+  caregiver's printed summary cannot include it, so the photo is for showing the phone at the appointment. A synced
+  photo would need its own endpoint and its own failure mode, so that a rejected photo can never take a reading with
+  it (a base64 photo inside the measurement event could get the whole reading rejected). Recorded as a follow-up, not
+  built.
+- **Order.** The reading is written first and the photo second: a photo that fails says so ("القياس اتسجل، بس الصورة ما
+  اتخزنتش") and never costs her the numbers.
+- **No OCR.** The app reads nothing out of the picture and says so on the form («مفيش حاجة بتتقري منها»). A photo of a
+  display next to the value she typed is what makes it useful to a doctor later; an unverified extraction is not.
+  `ROADMAP.md` P3-0 still gates any OCR.
+
+## ADR-012 — There is no voice tile, and the reason is a platform limit, not a missing afternoon
+The home screen had «اسأل المساعد الصوتي» with «قريبًا». The owner asked for it to work or to go. It went.
+- **What the platform actually does (checked 2027-01-02, sources below).** `webkitSpeechRecognition` exists in Safari
+  tabs on iOS 14.5+; it is **not available in web apps added to the Home Screen** (caniuse's note; Apple's WebKit bug
+  225298, "Speech recognition service is not available", still resolved LATER with no fix announced). Siri or
+  Dictation has to be enabled in Settings or the API is absent. In an installed app WebKit asks for the microphone
+  again on every cold launch. Where it does start, it can stop producing results with no `onresult`, no `onerror` and
+  no `onend` (bug 321436, iOS 26.6), which is a dead button she cannot tell from a slow one.
+- **Whose recogniser it is.** Recognition would be the system's (Siri/Dictation), not the app's. Whether a given
+  utterance is transcribed on-device or sent to Apple is not something the app can control, verify or promise, and the
+  app's privacy model is exactly that promise: health data stays on the family phones and the owner's server, no third
+  parties. An elderly woman's voice in her home is the most sensitive audio this app would ever hold.
+- **Why not an on-device model.** A browser STT model large enough to be usable (~40 MB) on an iPhone 11, for
+  Egyptian Arabic, with no eval data, is a hypothesis, not a plan. The repo's own P3-0 rule forbids shipping one
+  without a labelled eval set.
+- **Decision.** Remove the tile; keep `speechSynthesis` read-aloud (device TTS, nothing leaves the phone). The
+  compliant path is Phase 3: self-hosted transcription on the owner's PC (`faster-whisper`) behind the configured
+  backend, with the consent text and the eval set that go with it. Until then the home screen has five actions and
+  none of them lies.
+- **Sources.** caniuse.com/speech-recognition (Safari on iOS 14.5–27.3 partial; note on home-screen apps and Siri);
+  bugs.webkit.org 225298 and 321436; MDN/WebKit behaviour for `capture` and file inputs on iOS.

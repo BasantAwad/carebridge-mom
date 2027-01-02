@@ -36,8 +36,12 @@ Boundaries are pinned by `shared/threshold_vectors.json` (run by both backend an
 
 ## 4. Data & privacy
 - No PHI in push payloads. No analytics. Health data stays on the family phones and the owner's server.
-- Prescription/meter photos stay local or on the owner's server; never uploaded to third parties.
+- Prescription/meter photos stay **on the phone** (`docs/DECISIONS.md` ADR-011): never in the sync outbox, never on the server, never in a push, never with a third party. The caregiver's printed summary therefore cannot show them; show the phone at the appointment.
+- No OCR ships: nothing is read out of a photo, and the form says so. Any future extraction is bound by §5.
 - Backups: the owner's `data/` folder; encrypt the disk or the backup (open question).
 
 ## 5. Human-in-the-loop
+Nothing in the app currently extracts a value or a medication from an image or from speech: the photo feature stores
+pictures and reads nothing (ADR-011), and the voice tile was removed because the platform's recogniser is the system's,
+not the app's (ADR-012). The rules below apply the day either returns.
 Any value or medication extracted by OCR/VLM/voice must be shown to a human next to the source image and confirmed before it is saved. Low confidence (< 0.85) or out-of-range → reject and ask for manual entry.

@@ -24,6 +24,9 @@ Status legend: ✅ done in scaffold · ⬜ todo
 - ✅ **P1-10 Dose alarm** — rings (siren + vibration + full-screen screen) when a dose's time arrives and that dose is not logged; stops on log or dismiss; Web Push at T+0 opens the dose screen when the app is closed; permission asked in Arabic once she has a dose time; platform limits documented in the README (ADR-008) · ⬜ **not yet verified on a real iPhone or Samsung** (silent switch, notification sound, battery optimisation)
 - ✅ **P1-9 Real icons** committed in `web/icons/` (own artwork, `tools/make_icons.py`); screenshots in docs/screenshots · ⬜ check how they look on a real home screen
 - ✅ **P1-11 Morning line** — one warm Egyptian-Arabic sentence a day from her daughter: 09:00 local, stepped clear of every dose reminder, 12-line shuffled bank that never repeats twice in a row, the same words on the server and on the phone (`shared/greetings.json` + `shared/greeting_vectors.json`), and off for good from المظهر → «رسالة الصبح» (ADR-009) · ⬜ **not yet seen on her iPhone** (sound, silent switch, notification grouping)
+- ✅ **P1-12 The red button dials** — the emergency tile is a `<a href="tel:">` to the caregiver number, shipped as `caregiver_phone` in `web/config.json` and changeable in الإعدادات; SOS is its own tile (ADR-010) · ⬜ **not yet verified on her iPhone**: does the installed Home Screen app open the dialer
+- ✅ **P1-13 A photo on a reading or a medication** — `capture="environment"` opens the camera directly, the picture is downscaled, stored on the phone with the record, thumbnail → big, retake, remove; no OCR (ADR-011) · ⬜ not verified on her iPhone (camera in the installed app, photo storage surviving)
+- ✅ **P1-14 The voice tile removed** — Apple still does not offer Web Speech in Home Screen web apps, and the recogniser is the system's, so the privacy promise decides it (ADR-012) · the compliant path is the Phase 3 item below
 - ✅ **Extras added**: stale-phone alert (dead-man's switch), read-aloud via device TTS (`speechSynthesis`), tap chime + vibration, printable doctor summary, `/v1/summary` with 14-vs-14 trajectory (heuristic)
 
 ## Phase 2 — Safety depth
@@ -38,7 +41,7 @@ Status legend: ✅ done in scaffold · ⬜ todo
 - ✅ **Online medicine lookup** (server downloads/caches the CC0 `karem505/egyptian-drug-database` CSV; search-as-you-type in both add-medication screens; caregiver "same ingredient + same strength" list; prices dropped; Arabic names flagged as transliterations; silent fallback to free text when offline) · ✅ `tools/seed_medications.py` loads an initial list from a git-ignored local file (no schedules)
 - ✅ **P3-0 scoring harness** (`tools/eval_ocr.py`, tested; reports exact-match, abstain rate and *confident-error* rate, fails on any confident error by default; label template in `docs/eval/`) · ⬜ **P3-0 data**: ≥ 30 real photos (prescriptions, Omron M2 LCD, GLM-74 LCD) + ≥ 30 Egyptian-Arabic voice clips with ground truth; define pass bars (e.g. LCD digits exact-match ≥ 95% after HITL) *before* choosing models.
 - ⬜ Vision OCR → HITL confirm screen (Ollama + Qwen2.5-VL or PaddleOCR; compare)
-- ⬜ Voice: faster-whisper STT → intent router (regex first) → **template** answers from DB; Piper TTS
+- ⬜ Voice: faster-whisper STT → intent router (regex first) → **template** answers from DB; Piper TTS. This is the only privacy-compliant way back to a voice assistant on her phone (ADR-012): the audio would go to the owner's own server, not to Apple, and the consent text has to say so before it ships
 - ⬜ LLM only for intent classification into a closed set of tools; response text from templates
 
 ## Phase 4 — Only if PWA limits hurt
